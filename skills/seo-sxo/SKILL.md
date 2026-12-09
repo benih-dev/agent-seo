@@ -4,14 +4,14 @@ description: >
   Diagnose search-experience and intent mismatches using SERP page types, user
   stories, and persona scoring. Use when ranking problems appear intent- or
   layout-driven.
-user-invocable: true
-argument-hint: "<url> [keyword]"
 license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Florian Schmitz (Pro Hub Challenge)"
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "<url> [keyword]"
 ---
 
 # Search Experience Optimization (SXO)

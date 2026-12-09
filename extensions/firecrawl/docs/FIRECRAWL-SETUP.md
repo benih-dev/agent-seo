@@ -19,7 +19,7 @@ It will prompt for your API key and configure the MCP server.
 
 ## 3. Manual MCP Configuration
 
-If the installer fails, add this to `~/.claude.json` manually (keep the exact version pin matching `extensions/firecrawl/install.sh`):
+If the installer fails, add this to your harness MCP config (`~/.config/agent-seo/mcp.json` by default) manually (keep the exact version pin matching `extensions/firecrawl/install.sh`):
 
 ```json
 {
@@ -37,13 +37,13 @@ If the installer fails, add this to `~/.claude.json` manually (keep the exact ve
 
 ## 4. Verify Installation
 
-Start Claude Code and try:
+Start a new agent session and try:
 
 ```
 /seo firecrawl map https://example.com
 ```
 
-You should see a list of discovered URLs. If you get a "tool not available" error, restart Claude Code to reload MCP servers.
+You should see a list of discovered URLs. If you get a "tool not available" error, restart your agent to reload MCP servers.
 
 ## 5. Understanding Credits
 

@@ -6,14 +6,14 @@ description: >
   to your on-page SEO. Use when user says "SEO drift", "baseline", "track changes",
   "did anything break", "SEO regression", "compare SEO", "before and after",
   "monitor SEO changes", or "deployment check".
-user-invocable: true
-argument-hint: "baseline|compare|history <url>"
 license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Dan Colta (Pro Hub Challenge)"
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "baseline|compare|history <url>"
 ---
 
 # SEO Drift Monitor (April 2026)

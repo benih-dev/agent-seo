@@ -1,28 +1,28 @@
 ---
 name: seo
 description: "Comprehensive SEO analysis for any website or business type. Full site audits, single-page analysis, technical SEO (crawlability, indexability, Core Web Vitals with INP), schema markup, content quality (E-E-A-T), image optimization, sitemap analysis, and GEO for AI Overviews/ChatGPT/Perplexity. Industry detection for SaaS, e-commerce, local, publishers, agencies. Triggers on: SEO, audit, schema, Core Web Vitals, sitemap, E-E-A-T, AI Overviews, GEO, technical SEO, content quality, page speed. Use this hub only when the SEO domain is clear and the requested workflow is not; otherwise use the specific seo-* skill."
-user-invocable: true
-argument-hint: "[command] [url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[command] [url]"
 ---
 
 # SEO: Universal SEO Analysis Skill
 
-**Invocation:** `/seo $ARGUMENTS`, where the first word is the command and the rest is the URL or argument.
+**Invocation:** ask for `seo <command> <url-or-argument>` in plain language (slash-command harnesses: `/seo <command> ...`). The first word after `seo` is the command and the rest is the URL or argument.
 
 **Runtime:** Run bundled Python tools through
 `"$HOME/.agents/skills/seo/scripts/agent-seo" run <script.py>`. That is the single
-canonical form used by every skill and agent. Claude Code expands
-`${CLAUDE_PLUGIN_ROOT}` to the installed plugin directory, so the launcher is
-found without any `PATH` entry; the repository ships no top-level `bin/`
-directory because hosted marketplaces reject one. Repository users run
-`./scripts/agent-seo`; manual installers rewrite the canonical form to
-`"$HOME/.agents/skills/seo/scripts/agent-seo"`. Never invoke bundled scripts
-with a bare Python interpreter.
+canonical form used by every skill and agent, and it works in any harness
+with a shell (Codex, Devin, Claude Code, Cursor, Gemini CLI, ...). The
+installers rewrite `$HOME/.agents/skills/` to the absolute skills root they
+installed into, so installs under `~/.claude/skills`, `~/.cursor/skills` or a
+project-local `.agents/skills` resolve the same way. Repository users run
+`./scripts/agent-seo`. Never invoke bundled scripts with a bare Python
+interpreter.
 
 Comprehensive SEO analysis across all industries (SaaS, local services,
 e-commerce, publishers, agencies). Orchestrates 28 sub-skills (22 core + 1 framework

@@ -1,7 +1,6 @@
 ---
 name: seo-posthog
 description: PostHog analytics analyst. Uses the PostHog MCP server to fetch organic search traffic, top landing pages, device / country breakdowns, and referrer analysis. Pairs with seo-google for users who want a GA4 alternative or supplement.
-model: sonnet
 maxTurns: 35
 tools: Read, Write, Glob, Grep, mcp__PostHog__exec, mcp__posthog__exec
 ---

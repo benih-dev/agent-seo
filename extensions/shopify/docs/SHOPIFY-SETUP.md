@@ -117,7 +117,7 @@ work tree without being ignored.
 "$HOME/.agents/skills/seo/scripts/agent-seo" run shopify_crawl.py https://shop.example --out ./crawl
 ```
 
-Or in Claude Code: `/seo shopify https://shop.example`.
+Or ask your agent: `seo shopify https://shop.example`.
 
 ## Security notes
 

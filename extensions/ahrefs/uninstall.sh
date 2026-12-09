@@ -1,33 +1,29 @@
 #!/usr/bin/env bash
-# Claude SEO: Ahrefs extension uninstaller.
+# Agent SEO: Ahrefs extension uninstaller.
+# Usage: ./extensions/ahrefs/uninstall.sh [--harness agents|codex|devin|gemini|claude|cursor]
 set -euo pipefail
 
-SKILL_DIR="${HOME}/.claude/skills/seo-ahrefs"
-MCP_CONFIG_JSON="${HOME}/.claude.json"
+main() {
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    CONFIG_DIR="${AGENT_SEO_PROFILE_DIR:-${HOME}/.config/agent-seo}"
+    echo "→ Uninstalling the Ahrefs extension from ${SKILLS_ROOT}..."
+    [ -d "${SKILLS_ROOT}/seo-ahrefs" ] && rm -rf "${SKILLS_ROOT}/seo-ahrefs" && echo "✓ Removed ${SKILLS_ROOT}/seo-ahrefs" || true
+    python3 "${HARNESS_PY}" mcp-remove --harness "${HARNESS}" --name ahrefs \
+        || echo "  ⚠  Could not remove the ahrefs MCP server; remove it from your harness MCP config by hand."
+    echo "✓ Ahrefs extension uninstalled."
+}
 
-if [ -d "${SKILL_DIR}" ]; then
-    rm -rf "${SKILL_DIR}"
-    echo "✓ Removed ${SKILL_DIR}"
-fi
-
-if [ -f "${MCP_CONFIG_JSON}" ]; then
-    python3 - "${MCP_CONFIG_JSON}" <<'PY'
-import json, os, sys, tempfile
-path = sys.argv[1]
-with open(path) as fh:
-    data = json.load(fh)
-servers = data.get("mcpServers", {})
-if "ahrefs" in servers:
-    servers.pop("ahrefs")
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".settings.", suffix=".json")
-    with os.fdopen(fd, "w") as fh:
-        json.dump(data, fh, indent=2)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
-    print(f"✓ Removed mcpServers.ahrefs from {path}")
-else:
-    print(f"  (no mcpServers.ahrefs entry to remove in {path})")
-PY
-fi
-
-echo "Done."
+main "$@"

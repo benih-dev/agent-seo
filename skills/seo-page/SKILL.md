@@ -3,13 +3,13 @@ name: seo-page
 description: >
   Analyze one supplied URL across on-page, content, technical metadata, schema,
   images, and performance. Use only for a single-page review.
-user-invocable: true
-argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[url]"
 ---
 
 # Single Page Analysis

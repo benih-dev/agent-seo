@@ -187,10 +187,10 @@ def test_extension_skillmd_has_required_frontmatter(
     assert "metadata:" in head, f"{name}: missing metadata block"
     import json as _json
     _expected = _json.loads(
-        (_REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        (_REPO_ROOT / "agent-seo.json").read_text(encoding="utf-8")
     )["version"]
     assert f'version: "{_expected}"' in head, (
-        f"{name}: SKILL.md must declare version {_expected} (from plugin.json)"
+        f"{name}: SKILL.md must declare version {_expected} (from agent-seo.json)"
     )
 
 

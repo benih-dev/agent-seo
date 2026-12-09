@@ -6,7 +6,6 @@ description: >
   and designs hub-and-spoke content architecture. In Audit Mode, produces a
   keyword opportunity table, PAA/question queries, competitor snapshot, and
   content gap matrix within a bounded WebSearch budget.
-model: sonnet
 maxTurns: 40
 tools: Bash, WebSearch, WebFetch, Read, Write, Glob, Grep
 ---

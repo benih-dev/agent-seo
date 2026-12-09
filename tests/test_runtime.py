@@ -24,9 +24,8 @@ def _fixture_root(tmp_path: Path) -> Path:
     root = tmp_path / "plugin root"
     (root / "scripts").mkdir(parents=True)
     (root / "extensions" / "banana" / "scripts").mkdir(parents=True)
-    (root / ".claude-plugin").mkdir()
     (root / "requirements.txt").write_text("requests>=2\n", encoding="utf-8")
-    (root / ".claude-plugin" / "plugin.json").write_text('{"version":"2.2.4"}\n', encoding="utf-8")
+    (root / "agent-seo.json").write_text('{"version":"2.2.4"}\n', encoding="utf-8")
     (root / "scripts" / "render_page.py").write_text("print('ok')\n", encoding="utf-8")
     (root / "extensions" / "banana" / "scripts" / "generate.py").write_text("print('ok')\n", encoding="utf-8")
     return root
@@ -54,29 +53,27 @@ def test_manual_extension_fallback_stays_inside_installed_skill(tmp_path: Path) 
     ).resolve()
 
 
-def test_status_uses_plugin_data_and_hash_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_status_uses_data_dir_override_and_hash_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _fixture_root(tmp_path)
     data = tmp_path / "persistent data"
     python = data / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     python.parent.mkdir(parents=True)
     python.write_text("", encoding="utf-8")
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(data))
     expected = runtime._expected(root)
     (data / "runtime-state.json").write_text(json.dumps({**expected, "browser_ready": True}), encoding="utf-8")
     status = runtime._status(root)
     assert status["ready"] is True
-    assert status["mode"] == "plugin"
+    assert status["mode"] == "override"
     (root / "requirements.txt").write_text("requests>=3\n", encoding="utf-8")
     assert runtime._status(root)["ready"] is False
 
 
-def test_source_checkout_uses_repository_venv_without_plugin_environment(
+def test_source_checkout_uses_repository_venv_without_data_dir_override(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _fixture_root(tmp_path)
     (root / ".git").mkdir()
-    monkeypatch.delenv("CLAUDE_PLUGIN_DATA", raising=False)
-    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
     monkeypatch.delenv("AGENT_SEO_DATA_DIR", raising=False)
     data_dir, mode = runtime._data_dir(root)
     assert data_dir == root
@@ -89,7 +86,7 @@ def test_doctor_json_omits_paths_and_environment_values(
     root = _fixture_root(tmp_path)
     sensitive_path = tmp_path / "person-name" / "private"
     monkeypatch.setattr(runtime, "_root", lambda: root)
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(sensitive_path))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(sensitive_path))
     rc = runtime.command_doctor(SimpleNamespace(json=True))
     output = capsys.readouterr().out
     payload = json.loads(output)
@@ -157,7 +154,7 @@ def test_version_only_change_does_not_stale_environment(tmp_path: Path, monkeypa
     python = data / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     python.parent.mkdir(parents=True)
     python.write_text("", encoding="utf-8")
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(data))
     expected = runtime._expected(root)
     expected["plugin_version"] = "2.2.2"
     (data / "runtime-state.json").write_text(json.dumps(expected), encoding="utf-8")
@@ -184,7 +181,7 @@ def test_browser_marker_requires_browser_files(tmp_path: Path, monkeypatch: pyte
     python = data / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     python.parent.mkdir(parents=True)
     python.write_text("", encoding="utf-8")
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(data))
     expected = runtime._expected(root)
     (data / "runtime-state.json").write_text(
         json.dumps({**expected, "browser_ready": True}), encoding="utf-8"
@@ -208,7 +205,7 @@ def test_setup_restores_previous_environment_when_staged_swap_fails(
     (data / "runtime-state.json").write_text(
         json.dumps(runtime._expected(root)), encoding="utf-8"
     )
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(data))
     monkeypatch.setattr(runtime, "_root", lambda: root)
 
     def fake_checked(argv: list[str], *, env: dict[str, str], stage: str) -> subprocess.CompletedProcess[str]:
@@ -245,7 +242,7 @@ def _setup_with_previous_environment(
     old_python.parent.mkdir(parents=True)
     old_python.write_text("old", encoding="utf-8")
     (final / "old-sentinel").write_text("keep", encoding="utf-8")
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(data))
     monkeypatch.setattr(runtime, "_root", lambda: root)
 
     def fake_checked(argv: list[str], *, env: dict[str, str], stage: str) -> subprocess.CompletedProcess[str]:
@@ -439,7 +436,7 @@ def test_browser_setup_warning_is_redacted(
     (data / "runtime-state.json").write_text(
         json.dumps(runtime._expected(root)), encoding="utf-8"
     )
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    monkeypatch.setenv("AGENT_SEO_DATA_DIR", str(data))
     monkeypatch.setattr(runtime, "_root", lambda: root)
     fake_home = tmp_path / "home" / "someone"
     monkeypatch.setattr(runtime.Path, "home", classmethod(lambda cls: fake_home))

@@ -1,111 +1,59 @@
-# DataForSEO Extension Uninstaller for Agent SEO (Windows)
-
-$ErrorActionPreference = "Stop"
-
-Write-Host "-> Uninstalling DataForSEO extension..." -ForegroundColor Yellow
-
-# Remove skill
-if (Test-Path "$env:USERPROFILE\.claude\skills\seo-dataforseo") {
-    Remove-Item -Recurse -Force "$env:USERPROFILE\.claude\skills\seo-dataforseo"
+# Agent SEO: DataForSEO extension uninstaller (Windows).
+# Usage: .\extensions\dataforseo\uninstall.ps1 [-Harness agents|codex|devin|gemini|claude|cursor]
+param([string]$Harness = '')
+$ErrorActionPreference = 'Stop'
+# Harness locations. Keep in step with scripts/agent_harness.py.
+$Harness = if ($Harness) { $Harness } elseif ($env:AGENT_SEO_HARNESS) { $env:AGENT_SEO_HARNESS } else { 'agents' }
+$Harness = $Harness.Trim().ToLower()
+if ($Harness -eq 'claude-code') { $Harness = 'claude' }
+if (@('agents','devin','generic','opencode','codex','gemini','claude','cursor') -notcontains $Harness) {
+    throw "Unknown harness: $Harness (use agents, codex, devin, gemini, opencode, claude, cursor)"
 }
-
-# Remove agent
-$agentFile = "$env:USERPROFILE\.claude\agents\seo-dataforseo.md"
-if (Test-Path $agentFile) {
-    Remove-Item -Force $agentFile
+$SkillsRoot = if ($env:AGENT_SEO_SKILLS_DIR) { $env:AGENT_SEO_SKILLS_DIR } elseif ($Harness -eq 'claude') { Join-Path $HOME '.claude/skills' } elseif ($Harness -eq 'cursor') { Join-Path $HOME '.cursor/skills' } else { Join-Path $HOME '.agents/skills' }
+$SkillsRootFwd = ($SkillsRoot -replace '\\', '/').TrimEnd('/') + '/'
+$ProfileRoot = if ($env:AGENT_SEO_PROFILE_DIR) { $env:AGENT_SEO_PROFILE_DIR } else { Join-Path $HOME '.config/agent-seo' }
+$McpConfigFile = switch ($Harness) {
+    'claude' { Join-Path $HOME '.claude.json' }
+    'cursor' { Join-Path $HOME '.cursor/mcp.json' }
+    'gemini' { Join-Path $HOME '.gemini/settings.json' }
+    default  { Join-Path $ProfileRoot 'mcp.json' }
 }
+$HarnessPy = Join-Path $PSScriptRoot '../../scripts/agent_harness.py'
+if (-not (Test-Path $HarnessPy)) { $HarnessPy = Join-Path $SkillsRoot 'seo/scripts/agent_harness.py' }
 
-# Remove field config
-$fieldConfig = "$env:USERPROFILE\.claude\skills\seo\dataforseo-field-config.json"
-if (Test-Path $fieldConfig) {
-    Remove-Item -Force $fieldConfig
-}
-
-# Remove MCP server entry from ~/.claude.json
-$settingsFile = "$env:USERPROFILE\.claude.json"
-if (Test-Path $settingsFile) {
-    $pyCmd = $null
-    $candidates = @()
-    if ($env:AGENT_SEO_PYTHON) { $candidates += @{ Exe = $env:AGENT_SEO_PYTHON; Args = @() } }
-    $candidates += @(
-        @{ Exe = 'py'; Args = @('-3') },
-        @{ Exe = 'python3'; Args = @() },
-        @{ Exe = 'python'; Args = @() }
-    )
-    foreach ($c in $candidates) {
-        if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
-        try {
-            $out = & $c.Exe @($c.Args + @('-c', 'print("OK")')) 2>&1 | Out-String
-            if ($LASTEXITCODE -eq 0 -and $out.Trim() -eq 'OK' -and $out -notmatch 'Microsoft Store|WindowsApps|App execution alias|was not found') {
-                $pyCmd = $c
-                break
-            }
-        } catch { }
+Write-Host "Removing the DataForSEO extension from $SkillsRoot..." -ForegroundColor Yellow
+$Targets = @(
+    (Join-Path $SkillsRoot 'seo-dataforseo'),
+    (Join-Path $SkillsRoot 'seo/agents/seo-dataforseo.md'),
+    (Join-Path $SkillsRoot 'seo/dataforseo-field-config.json')
+)
+foreach ($target in $Targets) {
+    if (Test-Path $target) {
+        Remove-Item -Recurse -Force $target
+        Write-Host "  Removed $target" -ForegroundColor Green
     }
+}
 
-    if ($null -ne $pyCmd) {
-        $Sid = ""
+# Drop the MCP entry. The write is atomic, BOM-free, and owner-only.
+if (Test-Path $McpConfigFile) {
+    $settings = [System.IO.File]::ReadAllText($McpConfigFile) | ConvertFrom-Json
+    if ($settings.mcpServers -and $settings.mcpServers.'dataforseo') {
+        $settings.mcpServers.PSObject.Properties.Remove('dataforseo')
+        $TempConfigFile = Join-Path (Split-Path -Parent $McpConfigFile) ".agent-seo.$([guid]::NewGuid().ToString('N')).tmp"
+        $jsonText = $settings | ConvertTo-Json -Depth 100
+        [System.IO.File]::WriteAllText($TempConfigFile, $jsonText, (New-Object System.Text.UTF8Encoding $false))
         try {
             $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        } catch { $Sid = "" }
-        $pyScript = @'
-import json, os, re, subprocess, sys, tempfile
-
-settings_path = sys.argv[1]
-with open(settings_path, 'r', encoding='utf-8') as f:
-    settings = json.load(f)
-if 'mcpServers' in settings and 'dataforseo' in settings['mcpServers']:
-    del settings['mcpServers']['dataforseo']
-    if not settings['mcpServers']:
-        del settings['mcpServers']
-    fd, tmp = tempfile.mkstemp(
-        dir=os.path.dirname(settings_path) or '.',
-        prefix='.claude.json.',
-        suffix='.tmp',
-    )
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(settings, f, indent=2)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        if os.name == 'nt':
-            sid = os.environ.get('AGENT_SEO_WIN_SID', '').strip()
-            if not sid:
-                try:
-                    res = subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], check=False, capture_output=True, text=True, timeout=10)
-                    m = re.search(r'S-\d-\d+(?:-\d+)+', res.stdout or '')
-                    if m:
-                        sid = m.group(0)
-                except Exception:
-                    sid = ''
-            if sid:
-                subprocess.run(['icacls', tmp, '/inheritance:r', '/grant:r', '*' + sid + ':F'], check=False, capture_output=True, text=True, timeout=10)
-        os.replace(tmp, settings_path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    print('  ok')
-'@
-        $env:AGENT_SEO_WIN_SID = $Sid
-        try {
-            $result = $pyScript | & $pyCmd.Exe @($pyCmd.Args + @('-', $settingsFile)) 2>&1
-            $pyExit = $LASTEXITCODE
-        } finally {
-            Remove-Item Env:AGENT_SEO_WIN_SID -ErrorAction SilentlyContinue
-        }
-        if ($pyExit -eq 0) {
-            Write-Host "  [OK] Removed dataforseo from ~/.claude.json" -ForegroundColor Green
-        } else {
-            Write-Host "  [!]  Could not auto-remove MCP config. Remove 'dataforseo' from ~\.claude.json manually." -ForegroundColor Yellow
-        }
-    } else {
-        Write-Host "  [!]  Python not found. Remove 'dataforseo' from ~\.claude.json manually." -ForegroundColor Yellow
+            & icacls $TempConfigFile /inheritance:r /grant:r "*$($Sid):F" | Out-Null
+        } catch { }
+        Move-Item -Path $TempConfigFile -Destination $McpConfigFile -Force
+        Write-Host "  Removed mcpServers.dataforseo from $McpConfigFile" -ForegroundColor Green
     }
 }
+if ($Harness -eq 'codex') {
+    $SyncPy = Get-Command py, python3, python -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($SyncPy) { & $SyncPy.Source $HarnessPy mcp-remove --harness codex --name dataforseo | Out-Null }
+    if (-not $SyncPy -or $LASTEXITCODE -ne 0) { Write-Host "! Remove [mcp_servers.dataforseo] from the Codex config.toml by hand." -ForegroundColor Yellow }
+}
 
-Write-Host "[OK] DataForSEO extension uninstalled." -ForegroundColor Green
+Write-Host "DataForSEO extension uninstalled. Core Agent SEO skills are unchanged." -ForegroundColor Green

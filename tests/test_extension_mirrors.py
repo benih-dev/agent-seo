@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,19 +31,18 @@ AGENT_MIRRORS = [
 DATAFORSEO_CORE = ROOT / "skills/seo-dataforseo"
 DATAFORSEO_EXT = ROOT / "extensions/dataforseo/skills/seo-dataforseo"
 
-# The Bing skill (#458) is mirrored so plugin installs load it with
-# ${CLAUDE_PLUGIN_ROOT} set; like DataForSEO it has no install-specific content.
-# The Shopify (#302) and PostHog (#336) skills are mirrored for the same reason.
+# The Bing (#458), Shopify (#302) and PostHog (#336) skills ship in the core
+# tree so a base install loads them; like DataForSEO they have no
+# install-specific content.
 IDENTICAL_SKILL_MIRRORS = [
     ("skills/seo-bing", "extensions/bing-webmaster/skills/seo-bing"),
     ("skills/seo-shopify", "extensions/shopify/skills/seo-shopify"),
     ("skills/seo-posthog", "extensions/posthog/skills/seo-posthog"),
 ]
 
-# The plugin-install detection every mirrored extension installer shares.
-PLUGIN_AWARE_INSTALLERS = ["bing-webmaster", "shopify", "posthog"]
+# Mirrored extension installers share the harness-root selection.
+HARNESS_AWARE_INSTALLERS = ["bing-webmaster", "shopify", "posthog"]
 LAUNCHER_TOKEN = '"$HOME/.agents/skills/seo/scripts/agent-seo"'
-MANUAL_LAUNCHER = '"$HOME/.agents/skills/seo/scripts/agent-seo"'
 
 # The image-gen skill differs on purpose: the core copy has no scripts and
 # points at the installed Banana MCP, while the extension copy ships
@@ -95,90 +95,82 @@ def test_skill_mirror_folders_are_identical(core, ext):
     assert not drifted, f"{ext} has drifted from {core}; edit both together: {drifted}"
 
 
-def test_bing_installers_work_for_plugin_installs():
-    """#458: the installers must not require ~/.agents/skills/seo, and must not
-    copy the skill unrewritten (a copied personal skill has no plugin root)."""
-    sh = (ROOT / "extensions/bing-webmaster/install.sh").read_text(encoding="utf-8")
-    ps = (ROOT / "extensions/bing-webmaster/install.ps1").read_text(encoding="utf-8")
-    for text in (sh, ps):
-        assert "plugins/cache/" in text
-        assert "CLAUDE_PLUGIN_ROOT" in text
-        assert "storing keys only" in text
-        assert '"$HOME/.agents/skills/seo/scripts/agent-seo"' in text
-    assert 'cp "${SOURCE_DIR}/skills/seo-bing/SKILL.md"' not in sh
-    assert "Copy-Item (Join-Path $SourceDir \"skills/seo-bing/SKILL.md\")" not in ps
-    assert 'if [ "${INSTALL_MODE}" = "manual" ]; then' in sh
-    assert 'if ($InstallMode -eq "manual") {' in ps
-
-
-@pytest.mark.parametrize("name", PLUGIN_AWARE_INSTALLERS)
-def test_mirrored_extension_installers_detect_plugin_installs(name):
-    """A plugin install never has ~/.agents/skills/seo; the installer must look
-    for the plugin too, and copy files only on a manual install."""
+@pytest.mark.parametrize("name", HARNESS_AWARE_INSTALLERS)
+def test_mirrored_extension_installers_target_the_selected_harness(name):
+    """Installers pick the skills root of --harness and carry no plugin lookup."""
     sh = (ROOT / "extensions" / name / "install.sh").read_text(encoding="utf-8")
     ps = (ROOT / "extensions" / name / "install.ps1").read_text(encoding="utf-8")
+    assert 'skills-root --harness "${HARNESS}"' in sh
+    assert "--harness) HARNESS=" in sh
+    assert "$SkillsRoot = " in ps
+    assert "param([string]$Harness" in ps or "[string]$Harness" in ps
     for text in (sh, ps):
-        assert "plugins/cache/" in text
-        assert "CLAUDE_PLUGIN_ROOT" in text
-        assert ".claude-plugin/plugin.json" in text
-        assert "no plugin install and no ~/.agents/skills/seo" in text
-    assert 'if [ "${INSTALL_MODE}" = "manual" ]; then' in sh
-    assert 'if ($InstallMode -eq "manual") {' in ps
+        assert "plugins/cache" not in text
+        assert "CLAUDE_PLUGIN_ROOT" not in text
+        assert ".claude-plugin" not in text
+
+
+def test_bing_installers_rewrite_the_launcher():
+    sh = (ROOT / "extensions/bing-webmaster/install.sh").read_text(encoding="utf-8")
+    ps = (ROOT / "extensions/bing-webmaster/install.ps1").read_text(encoding="utf-8")
+    assert 's#\\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g' in sh
+    assert "$Doc.Replace('$HOME/.agents/skills/', $SkillsRootFwd)" in ps
 
 
 def test_shopify_installers_rewrite_the_launcher_and_guard_the_env_file():
-    """The Shopify skill calls the launcher, so a manual copy must be rewritten.
+    """The Shopify skill calls the launcher, so the installed copy is rewritten.
     The optional .shopify-env is owner-only and never overwritten."""
     sh = (ROOT / "extensions/shopify/install.sh").read_text(encoding="utf-8")
     ps = (ROOT / "extensions/shopify/install.ps1").read_text(encoding="utf-8")
     skill = (ROOT / "skills/seo-shopify/SKILL.md").read_text(encoding="utf-8")
     assert LAUNCHER_TOKEN in skill
+    assert 's#\\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g' in sh
+    assert "$Doc.Replace('$HOME/.agents/skills/', $SkillsRootFwd)" in ps
     for text in (sh, ps):
-        assert MANUAL_LAUNCHER in text
-        assert "nothing to copy" in text
         assert "already exists; left untouched" in text
-    assert 'cp "${SOURCE_DIR}/skills/seo-shopify/SKILL.md"' not in sh
-    assert "Copy-Item (Join-Path $SourceDir \"skills/seo-shopify/SKILL.md\")" not in ps
     assert "umask 077" in sh and 'chmod 600 "${ENV_TARGET}"' in sh
     assert "/inheritance:r" in ps
     # The installer hands out the template only; it never reads a signature.
     assert "read -rs" not in sh and "AsSecureString" not in ps
 
 
-def test_posthog_installers_register_only_the_mcp_server_for_plugin_installs():
+def test_posthog_installers_register_the_mcp_server_through_the_harness_helper():
     sh = (ROOT / "extensions/posthog/install.sh").read_text(encoding="utf-8")
     ps = (ROOT / "extensions/posthog/install.ps1").read_text(encoding="utf-8")
     for text in (sh, ps):
-        assert "registering the MCP server only" in text
-        assert "mcp add --transport http posthog https://mcp.posthog.com/mcp" in text
+        assert "mcp-add-http" in text
+        assert "https://mcp.posthog.com/mcp" in text
+        assert "claude mcp add" not in text
         assert "API key" not in text and "token" not in text.lower()
-    # Neither file carries a launcher path, so the manual copy needs no rewrite.
+    # Neither file carries a launcher path, so the copy needs no rewrite.
     for rel in ("skills/seo-posthog/SKILL.md", "agents/seo-posthog.md"):
         assert "CLAUDE_PLUGIN_ROOT" not in (ROOT / rel).read_text(encoding="utf-8"), rel
 
 
-def _run_installer(tmp_path, name, *, manual, answer="n\n", cwd=None):
-    """Run an extension installer with a throwaway HOME and no claude CLI."""
+def _run_installer(tmp_path, name, *, installed, answer="n\n", cwd=None, harness=None):
+    """Run an extension installer with a throwaway HOME and a minimal PATH."""
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    if manual:
-        (home / ".claude/skills/seo").mkdir(parents=True, exist_ok=True)
+    root = home / (".claude/skills" if harness == "claude" else ".agents/skills")
+    if installed:
+        (root / "seo").mkdir(parents=True, exist_ok=True)
     work = cwd or tmp_path / "work"
     work.mkdir(exist_ok=True)
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
-    for tool in ("bash", "sed", "cp", "mkdir", "chmod", "dirname", "ls", "tail", "rm", "env"):
-        found = shutil.which(tool)
+    for tool in ("bash", "sed", "cp", "mkdir", "chmod", "dirname", "ls", "tail", "rm", "env", "python3"):
+        # python3 may be a pyenv shim that needs more tools; link the real one.
+        found = sys.executable if tool == "python3" else shutil.which(tool)
         assert found, f"{tool} not available"
         link = bindir / tool
         if not link.exists():
             link.symlink_to(found)
     env = {"HOME": str(home), "PATH": str(bindir)}
-    proc = subprocess.run(
-        [str(bindir / "bash"), str(ROOT / "extensions" / name / "install.sh")],
-        input=answer, capture_output=True, text=True, cwd=work, env=env, timeout=60,
-    )
-    return proc, home, work
+    argv = [str(bindir / "bash"), str(ROOT / "extensions" / name / "install.sh")]
+    if harness:
+        argv += ["--harness", harness]
+    proc = subprocess.run(argv, input=answer, capture_output=True, text=True, cwd=work, env=env, timeout=60)
+    return proc, root, work
 
 
 _NEEDS_BASH = pytest.mark.skipif(
@@ -188,59 +180,67 @@ _NEEDS_BASH = pytest.mark.skipif(
 
 @_NEEDS_BASH
 @pytest.mark.parametrize("name", ["shopify", "posthog"])
-def test_plugin_install_copies_nothing(tmp_path, name):
-    proc, home, work = _run_installer(tmp_path, name, manual=False)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "agent-seo plugin detected" in proc.stdout
-    assert "does not ship" not in proc.stdout
-    assert not (home / ".claude").exists()
+def test_installer_without_a_base_install_copies_nothing(tmp_path, name):
+    proc, root, work = _run_installer(tmp_path, name, installed=False)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "agent-seo is not installed" in proc.stdout
+    assert not root.exists()
     assert not (work / ".shopify-env").exists()
 
 
 @_NEEDS_BASH
-def test_shopify_manual_install_rewrites_the_launcher(tmp_path):
-    proc, home, _ = _run_installer(tmp_path, "shopify", manual=True)
+@pytest.mark.parametrize("harness", [None, "claude"])
+def test_shopify_install_rewrites_the_launcher_for_the_harness_root(tmp_path, harness):
+    proc, root, _ = _run_installer(tmp_path, "shopify", installed=True, harness=harness)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    installed = (home / ".claude/skills/seo-shopify/SKILL.md").read_text(encoding="utf-8")
-    assert "CLAUDE_PLUGIN_ROOT" not in installed
-    assert installed.count(MANUAL_LAUNCHER) == 2
+    installed = (root / "seo-shopify/SKILL.md").read_text(encoding="utf-8")
+    assert "$HOME/.agents/skills/" not in installed
+    assert installed.count(f'"{root}/seo/scripts/agent-seo"') == 2
     source = (ROOT / "extensions/shopify/skills/seo-shopify/SKILL.md").read_text(encoding="utf-8")
-    assert installed == source.replace(LAUNCHER_TOKEN, MANUAL_LAUNCHER)
+    assert installed == source.replace("$HOME/.agents/skills/", f"{root}/")
 
 
 @_NEEDS_BASH
 def test_shopify_env_template_is_owner_only_and_never_overwritten(tmp_path):
-    proc, _, work = _run_installer(tmp_path, "shopify", manual=False, answer="y\n")
+    proc, _, work = _run_installer(tmp_path, "shopify", installed=True, answer="y\n")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     env_file = work / ".shopify-env"
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
     assert env_file.read_bytes() == (ROOT / "extensions/shopify/.shopify-env.example").read_bytes()
 
     env_file.write_text("Domain = mine.example\n", encoding="utf-8")
-    again, _, _ = _run_installer(tmp_path, "shopify", manual=False, answer="y\n", cwd=work)
+    again, _, _ = _run_installer(tmp_path, "shopify", installed=True, answer="y\n", cwd=work)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "already exists; left untouched" in again.stdout
     assert env_file.read_text(encoding="utf-8") == "Domain = mine.example\n"
 
 
 @_NEEDS_BASH
-def test_posthog_manual_install_copies_skill_and_agent(tmp_path):
-    proc, home, _ = _run_installer(tmp_path, "posthog", manual=True)
+def test_posthog_install_copies_skill_and_agent(tmp_path):
+    proc, root, _ = _run_installer(tmp_path, "posthog", installed=True)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert (home / ".claude/skills/seo-posthog/SKILL.md").read_bytes() == (
+    assert (root / "seo-posthog/SKILL.md").read_bytes() == (
         ROOT / "skills/seo-posthog/SKILL.md"
     ).read_bytes()
-    assert (home / ".claude/agents/seo-posthog.md").read_bytes() == (
+    assert (root / "seo/agents/seo-posthog.md").read_bytes() == (
         ROOT / "agents/seo-posthog.md"
     ).read_bytes()
-    # No claude CLI on PATH: the installer prints the manual command instead.
-    assert "claude mcp add --transport http posthog https://mcp.posthog.com/mcp" in proc.stdout
+    assert not (tmp_path / "home" / ".config" / "agent-seo" / "mcp.json").exists()
+
+
+@_NEEDS_BASH
+def test_posthog_install_registers_the_mcp_server_for_codex(tmp_path):
+    proc, root, _ = _run_installer(tmp_path, "posthog", installed=True, answer="y\n", harness="codex")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    config = (tmp_path / "home" / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert '[mcp_servers."posthog"]' in config or "[mcp_servers.posthog]" in config
+    assert "https://mcp.posthog.com/mcp" in config
 
 
 @_NEEDS_BASH
 @pytest.mark.parametrize("name", ["shopify", "posthog"])
 def test_installer_refuses_when_agent_seo_is_absent(tmp_path, name):
-    """Copied out of the repository, with no manual and no plugin install."""
+    """Copied out of the repository, with no base install."""
     ext = tmp_path / "loose" / name
     shutil.copytree(ROOT / "extensions" / name, ext)
     home = tmp_path / "home"
@@ -251,8 +251,8 @@ def test_installer_refuses_when_agent_seo_is_absent(tmp_path, name):
         env={"HOME": str(home), "PATH": os.environ.get("PATH", "")}, timeout=60,
     )
     assert proc.returncode == 1
-    assert "agent-seo base not installed" in proc.stdout
-    assert not (home / ".claude").exists()
+    assert "agent-seo is not installed" in proc.stdout
+    assert not (home / ".agents").exists()
 
 
 def test_image_gen_references_differ_only_where_documented():

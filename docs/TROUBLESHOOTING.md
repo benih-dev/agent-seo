@@ -4,23 +4,17 @@
 
 ### Skill Not Loading
 
-**Symptom:** `/seo` command not recognized
+**Symptom:** the agent does not know the `seo` skills (`/seo` not recognized)
 
 **Solutions:**
 
-For plugin installs, verify and reinstall through Claude Code:
-```bash
-/plugin list
-/plugin marketplace add benih-dev/agent-seo
-/plugin install agent-seo@agricidaniel-agent-seo
-```
-
-For manual installs:
-
-1. Verify installation:
+1. Verify installation in the skills root your harness reads (`~/.agents/skills`
+   for Codex, Devin, Gemini CLI and OpenCode; `~/.cursor/skills` for Cursor;
+   `~/.claude/skills` for Claude Code):
 ```bash
 ls ~/.agents/skills/seo/SKILL.md
 ```
+   If you installed into the wrong root, rerun `./install.sh --harness <name>`.
 
 2. Check SKILL.md has proper frontmatter:
 ```bash
@@ -28,10 +22,7 @@ head -5 ~/.agents/skills/seo/SKILL.md
 ```
 Should start with `---` followed by YAML.
 
-3. Restart Claude Code:
-```bash
-claude
-```
+3. Start a new agent session so the harness rescans its skills folders.
 
 4. Re-run the installer from a pinned release tag after inspecting `install.sh`:
 
@@ -49,14 +40,7 @@ bash agent-seo/install.sh
 
 **Solution:**
 
-Dependencies belong in the managed runtime. For a plugin install, run:
-
-```bash
-/seo doctor
-/seo setup
-```
-
-For a manual install, run:
+Dependencies belong in the managed runtime. Run:
 ```bash
 ~/.agents/skills/seo/scripts/agent-seo doctor
 ~/.agents/skills/seo/scripts/agent-seo setup
@@ -68,13 +52,7 @@ Do not install individual packages, use `pip --user`, or create a PATH shim.
 
 **Symptom:** `No such file: requirements.txt` after install
 
-**Solution:** For plugin installs, reinstall the plugin first:
-
-```bash
-/plugin install agent-seo@agricidaniel-agent-seo
-```
-
-For manual installs, requirements.txt is copied to the skill directory:
+**Solution:** requirements.txt is copied to the skill directory:
 
 ```bash
 ls ~/.agents/skills/seo/requirements.txt
@@ -95,7 +73,7 @@ curl -fsSL https://raw.githubusercontent.com/benih-dev/agent-seo/v2.7.1/requirem
 1. Install Python from [python.org](https://python.org) and check "Add to PATH"
 2. Rerun `install.ps1`. It uses `AGENT_SEO_PYTHON` when set, otherwise the first of `py -3`, `python3` and `python` that is Python 3.11 to 3.14, otherwise the newest of `py -3.14` down to `py -3.11`
 3. If `py -3` is a newer Python that Agent SEO does not support yet (such as 3.15), install 3.14 alongside it, or set `AGENT_SEO_PYTHON` to a supported `python.exe`
-4. Run `/seo doctor` after installation
+4. Run `~/.agents/skills/seo/scripts/agent-seo doctor` after installation
 
 ---
 
@@ -106,8 +84,8 @@ curl -fsSL https://raw.githubusercontent.com/benih-dev/agent-seo/v2.7.1/requirem
 **Solution:** rerun managed setup so the browser is installed through the same
 interpreter and persistent browser directory:
 ```bash
-/seo setup
-/seo doctor
+~/.agents/skills/seo/scripts/agent-seo setup
+~/.agents/skills/seo/scripts/agent-seo doctor
 ```
 
 ---
@@ -211,9 +189,9 @@ chmod +x ~/.agents/skills/seo/scripts/*.py
 
 **Solution:**
 
-For plugin installs, check `/plugin list` and reinstall `agent-seo@agricidaniel-agent-seo`; subagents load from the plugin, not `~/.agents/skills/seo/agents/`.
-
-For manual installs:
+Agent briefs live in `<skills root>/seo/agents/`. Harnesses without named
+subagents follow the brief inline; Claude Code needs them in `~/.claude/agents`
+(`./install.sh --harness claude` links them).
 
 1. Verify agent files exist:
 ```bash
@@ -267,7 +245,7 @@ cp /path/to/agent-seo/agents/*.md ~/.agents/skills/seo/agents/
 
 1. Audit crawls up to 500 pages: large sites take time
 2. Subagents run in parallel to speed up analysis
-3. For faster checks, use `/seo page` on specific URLs
+3. For faster checks, use `seo page` on specific URLs
 4. Check if site has slow response times
 
 ---
@@ -278,11 +256,11 @@ cp /path/to/agent-seo/agents/*.md ~/.agents/skills/seo/agents/
 
 2. **GitHub Issues:** Report bugs at the repository
 
-3. **Logs:** Check Claude Code's output for error details
+3. **Logs:** Check your agent's tool output for error details
 
 ## Debug Mode
 
-To see detailed output, check Claude Code's internal logs or run scripts directly through the launcher, which uses the managed runtime (manual-install paths shown):
+To see detailed output, run scripts directly through the launcher, which uses the managed runtime (default install paths shown):
 
 ```bash
 # Test fetch

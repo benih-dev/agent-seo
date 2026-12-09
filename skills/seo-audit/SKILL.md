@@ -1,13 +1,13 @@
 ---
 name: seo-audit
 description: "Run a full-site SEO audit and return a scored, prioritized report. Use only for site-wide checks; use seo-page for one URL or seo-technical for a technical-only review."
-user-invocable: true
-argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[url]"
 ---
 
 # Full Website SEO Audit

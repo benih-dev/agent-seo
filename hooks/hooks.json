@@ -8,8 +8,8 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+              "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+              "$HOME/.agents/skills/seo/hooks/pretool-guard.py"
             ],
             "timeout": 15
           }
@@ -22,8 +22,8 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+              "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+              "$HOME/.agents/skills/seo/hooks/pretool-guard.py"
             ],
             "timeout": 15
           }
@@ -36,8 +36,8 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+              "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+              "$HOME/.agents/skills/seo/hooks/pretool-guard.py"
             ],
             "timeout": 15
           }
@@ -52,8 +52,8 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py",
+              "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+              "$HOME/.agents/skills/seo/hooks/validate-schema.py",
               "${tool_input.file_path}"
             ],
             "timeout": 30
@@ -67,8 +67,8 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py"
+              "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+              "$HOME/.agents/skills/seo/hooks/pretool-guard.py"
             ],
             "timeout": 15
           }

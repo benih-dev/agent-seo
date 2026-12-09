@@ -1,4 +1,23 @@
+param([string]$Harness = '')
 $ErrorActionPreference = "Stop"
+# Harness locations. Keep in step with scripts/agent_harness.py.
+$Harness = if ($Harness) { $Harness } elseif ($env:AGENT_SEO_HARNESS) { $env:AGENT_SEO_HARNESS } else { 'agents' }
+$Harness = $Harness.Trim().ToLower()
+if ($Harness -eq 'claude-code') { $Harness = 'claude' }
+if (@('agents','devin','generic','opencode','codex','gemini','claude','cursor') -notcontains $Harness) {
+    throw "Unknown harness: $Harness (use agents, codex, devin, gemini, opencode, claude, cursor)"
+}
+$SkillsRoot = if ($env:AGENT_SEO_SKILLS_DIR) { $env:AGENT_SEO_SKILLS_DIR } elseif ($Harness -eq 'claude') { Join-Path $HOME '.claude/skills' } elseif ($Harness -eq 'cursor') { Join-Path $HOME '.cursor/skills' } else { Join-Path $HOME '.agents/skills' }
+$SkillsRootFwd = ($SkillsRoot -replace '\\', '/').TrimEnd('/') + '/'
+$ProfileRoot = if ($env:AGENT_SEO_PROFILE_DIR) { $env:AGENT_SEO_PROFILE_DIR } else { Join-Path $HOME '.config/agent-seo' }
+$McpConfigPath = switch ($Harness) {
+    'claude' { Join-Path $HOME '.claude.json' }
+    'cursor' { Join-Path $HOME '.cursor/mcp.json' }
+    'gemini' { Join-Path $HOME '.gemini/settings.json' }
+    default  { Join-Path $ProfileRoot 'mcp.json' }
+}
+$HarnessPy = Join-Path $PSScriptRoot '../../scripts/agent_harness.py'
+if (-not (Test-Path $HarnessPy)) { $HarnessPy = Join-Path $SkillsRoot 'seo/scripts/agent_harness.py' }
 function Resolve-Python {
     $candidates = @()
     if ($env:AGENT_SEO_PYTHON) { $candidates += @{ Exe = $env:AGENT_SEO_PYTHON; Args = @() } }
@@ -20,49 +39,23 @@ function Resolve-Python {
     throw "Python 3 required (tried AGENT_SEO_PYTHON, py -3, python3, python)."
 }
 $PyCmd = Resolve-Python
-$SkillDir = Join-Path $HOME ".claude/skills"
+$SkillDir = $SkillsRoot
 $ConfigDir = if ($env:AGENT_SEO_PROFILE_DIR) { $env:AGENT_SEO_PROFILE_DIR } else { Join-Path $HOME ".config/agent-seo" }
 $ConfigJson = Join-Path $ConfigDir "bing-webmaster.json"
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-# Plugin installs already ship the skill (skills/seo-bing), so only the keys are
-# stored. Manual installs (~/.agents/skills/seo) also get the skill copied with
-# its launcher path rewritten, because they have no ${CLAUDE_PLUGIN_ROOT}.
-$InstallMode = ""
-$PluginRoot = ""
-if (Test-Path (Join-Path $SkillDir "seo")) {
-    $InstallMode = "manual"
-} elseif ($env:CLAUDE_PLUGIN_ROOT -and (Test-Path (Join-Path $env:CLAUDE_PLUGIN_ROOT "skills/seo"))) {
-    $InstallMode = "plugin"; $PluginRoot = $env:CLAUDE_PLUGIN_ROOT
-} else {
-    $OwnRoot = Split-Path -Parent (Split-Path -Parent $SourceDir)
-    if ((Test-Path (Join-Path $OwnRoot "skills/seo")) -and (Test-Path (Join-Path $OwnRoot ".claude-plugin/plugin.json"))) {
-        $InstallMode = "plugin"; $PluginRoot = $OwnRoot
-    } else {
-        $Cached = Get-ChildItem -Path (Join-Path $HOME ".claude/plugins/cache/*/agent-seo/*/skills/seo") -Directory -ErrorAction SilentlyContinue | Select-Object -Last 1
-        if ($Cached) { $InstallMode = "plugin"; $PluginRoot = Split-Path -Parent (Split-Path -Parent $Cached.FullName) }
-    }
-}
-if (-not $InstallMode) { throw "agent-seo not installed (no plugin install and no ~/.agents/skills/seo)" }
-if ($InstallMode -eq "plugin") {
-    Write-Host "agent-seo plugin detected: storing keys only."
-    if (-not (Test-Path (Join-Path $PluginRoot "skills/seo-bing/SKILL.md"))) {
-        Write-Host "! This plugin version does not ship the seo-bing skill yet. Update the agent-seo plugin, then /seo bing will load."
-    }
-}
+if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "agent-seo is not installed in $SkillDir. Run install.ps1 -Harness $Harness from the repository root, then rerun this installer." }
 $BingKey = (Read-Host "Bing Webmaster Tools API key" -AsSecureString)
 $IdxKey  = Read-Host "IndexNow host key (32+ chars)"
 $IdxLoc  = Read-Host "IndexNow keyLocation URL"
 $BingPlain = [System.Net.NetworkCredential]::new("", $BingKey).Password
 if (-not $BingPlain -and -not $IdxKey) { throw "Provide at least one of: Bing API key, IndexNow key." }
-if ($InstallMode -eq "manual") {
-    $SkillTarget = Join-Path $SkillDir "seo-bing"
-    New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
-    # Same rewrite the main installer applies; Claude Code's Bash tool expands $HOME on Windows too.
-    $Doc = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-bing/SKILL.md"))
-    $Doc = $Doc.Replace('"$HOME/.agents/skills/seo/scripts/agent-seo"', '"$HOME/.agents/skills/seo/scripts/agent-seo"')
-    [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $Doc, (New-Object System.Text.UTF8Encoding $false))
-    Write-Host "Installed skill: $SkillTarget"
-}
+$SkillTarget = Join-Path $SkillDir "seo-bing"
+New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
+# Same rewrite the main installer applies: the canonical $HOME/.agents/skills/ root becomes the absolute skills root.
+$Doc = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-bing/SKILL.md"))
+$Doc = $Doc.Replace('$HOME/.agents/skills/', $SkillsRootFwd)
+[System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $Doc, (New-Object System.Text.UTF8Encoding $false))
+Write-Host "Installed skill: $SkillTarget"
 $ConfigParent = Split-Path -Parent $ConfigJson
 if (-not (Test-Path $ConfigParent)) { New-Item -ItemType Directory -Path $ConfigParent -Force | Out-Null }
 $Sid = ""
@@ -131,4 +124,4 @@ try {
     Remove-Item Env:AGENT_SEO_WIN_SID -ErrorAction SilentlyContinue
 }
 Write-Host "Done. Wrote Bing + IndexNow credentials to $ConfigJson (env vars override the file)."
-Write-Host "Run: /seo bing verify-indexnow --host example.com"
+Write-Host "Then ask your agent: seo bing verify-indexnow --host example.com"

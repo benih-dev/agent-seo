@@ -22,6 +22,7 @@ main() {
     EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
     [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
     SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
     SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
@@ -73,9 +74,8 @@ main() {
     echo "✓ Installed agent: ${AGENTS_DIR}/seo-matomo.md"
 
     # Credentials go to matomo.json (0600, atomic) in ~/.config/agent-seo/,
-    # or in $AGENT_SEO_PROFILE_DIR when it is set, not into
-    # ~/.claude/settings.json: settings.json is a general-purpose config
-    # file that tooling reads, prints, and syncs, and an API token has no
+    # or in $AGENT_SEO_PROFILE_DIR when it is set, not into a
+    # harness settings file: those are general-purpose config files that tooling reads, prints, and syncs, and an API token has no
     # business in it. matomo_auth.py still falls back to the MATOMO_*
     # environment variables, which stays the right choice on a shared machine.
     [ -f "${MATOMO_AUTH}" ] || { echo "✗ ${MATOMO_AUTH} not found."; exit 1; }

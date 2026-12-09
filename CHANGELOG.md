@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Forked as **Agent SEO** (`benih-dev/agent-seo`): no longer tied to Claude Code.
+  Skills install as plain Agent Skills folders under `~/.agents/skills` for Codex,
+  Devin, Gemini CLI, OpenCode and other harnesses; `--harness cursor` and
+  `--harness claude` add those roots as optional adapters.
+- The `.claude-plugin/` manifest and marketplace are replaced by `agent-seo.json`;
+  the launcher is `scripts/agent-seo`, and `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA`
+  and `${CLAUDE_SKILL_DIR}` are no longer read. `AGENT_SEO_DATA_DIR`,
+  `AGENT_SEO_PROFILE_DIR` (default `~/.config/agent-seo`), `AGENT_SEO_HARNESS`,
+  `AGENT_SEO_SKILLS_DIR`, `AGENT_SEO_SOURCE` and `AGENT_SEO_TAG` configure it.
+- New `scripts/agent_harness.py` maps each harness to its skills root and MCP config
+  (JSON for most, `$CODEX_HOME/config.toml` for Codex). Extension installers take
+  `--harness` / `-Harness` and no longer call `claude mcp add`.
+- Skill frontmatter keeps only Agent Skills fields (`argument-hint` and
+  `user-invocable` moved under `metadata`); agent briefs drop `model: sonnet`.
+  Commands are written as `seo <command>`, with `/seo` as optional slash syntax.
+- `hooks/hooks.json` is now an optional Claude Code adapter.
+- `AGENTS.md` holds the project instructions for every harness; `CLAUDE.md` imports it.
+
 ### Documentation
 
 - `CLAUDE.md` describes a single public repository; the private mirror

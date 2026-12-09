@@ -1,13 +1,30 @@
 #!/usr/bin/env bash
+# Agent SEO: PostHog extension uninstaller.
+# Usage: ./extensions/posthog/uninstall.sh [--harness agents|codex|devin|gemini|claude|cursor]
 set -euo pipefail
-SKILL_DIR="${HOME}/.claude/skills/seo-posthog"
-AGENT_FILE="${HOME}/.claude/agents/seo-posthog.md"
-REMOVED=""
-[ -d "${SKILL_DIR}" ] && rm -rf "${SKILL_DIR}" && echo "✓ Removed ${SKILL_DIR}" && REMOVED=1
-[ -f "${AGENT_FILE}" ] && rm -f "${AGENT_FILE}" && echo "✓ Removed ${AGENT_FILE}" && REMOVED=1
-if [ -z "${REMOVED}" ]; then
-    # Plugin installs have no copied files: the plugin provides both.
-    echo "No copied skill or agent found. On a plugin install both ship with the plugin and stay."
-fi
-echo "Note: the PostHog MCP server registration was not touched."
-echo "Remove it with: claude mcp remove posthog"
+
+main() {
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    CONFIG_DIR="${AGENT_SEO_PROFILE_DIR:-${HOME}/.config/agent-seo}"
+    echo "→ Uninstalling the PostHog extension from ${SKILLS_ROOT}..."
+    [ -d "${SKILLS_ROOT}/seo-posthog" ] && rm -rf "${SKILLS_ROOT}/seo-posthog" && echo "✓ Removed ${SKILLS_ROOT}/seo-posthog" || true
+    [ -f "${SKILLS_ROOT}/seo/agents/seo-posthog.md" ] && rm -f "${SKILLS_ROOT}/seo/agents/seo-posthog.md" && echo "✓ Removed agent seo-posthog" || true
+    python3 "${HARNESS_PY}" mcp-remove --harness "${HARNESS}" --name posthog \
+        || echo "  ⚠  Could not remove the posthog MCP server; remove it from your harness MCP config by hand."
+    echo "✓ PostHog extension uninstalled."
+}
+
+main "$@"

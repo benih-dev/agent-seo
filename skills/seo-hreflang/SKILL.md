@@ -5,13 +5,13 @@ description: >
   common mistakes, validates language/region codes, and generates correct
   hreflang implementations. Use when user says "hreflang", "i18n SEO",
   "international SEO", "multi-language", "multi-region", or "language tags".
-user-invocable: true
-argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[url]"
 ---
 
 # Hreflang & International SEO

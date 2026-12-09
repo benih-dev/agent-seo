@@ -2,11 +2,11 @@
 
 ## Data Handling
 
-Agent SEO is a Claude Code skill that runs on your local machine. It has no telemetry and does not collect, store, or transmit any personal data to a vendor. Without any API key or extension, a full audit still makes network requests: it fetches the target URLs you point it at, downloads Common Crawl's public web-graph files for backlink metrics, and runs search checks through Claude Code's own WebSearch and WebFetch tools. Everything else listed below is contacted only when you configure it or ask for it.
+Agent SEO is an Agent Skills suite that runs on your local machine inside whichever coding agent you use. It has no telemetry and does not collect, store, or transmit any personal data to a vendor. Without any API key or extension, a full audit still makes network requests: it fetches the target URLs you point it at, downloads Common Crawl's public web-graph files for backlink metrics, and runs search checks through your agent's own web search and fetch tools. Everything else listed below is contacted only when you configure it or ask for it.
 
 ## What Stays Local
 
-- All SEO analysis runs in your Claude Code session
+- All SEO analysis runs in your agent session; page content you audit is sent to the model your agent uses, as with anything else you work on there
 - HTML parsing, content analysis, and report generation happen locally
 - Generated reports (PDF, HTML, Excel) are saved to your local filesystem
 - No telemetry, analytics, or usage tracking
@@ -16,7 +16,7 @@ Agent SEO is a Claude Code skill that runs on your local machine. It has no tele
 | Script or tool | Service | Data Sent | When |
 |----------------|---------|-----------|------|
 | `commoncrawl_graph.py` | Common Crawl (`index.commoncrawl.org`, `data.commoncrawl.org`) | Nothing about your site: the public web-graph files are downloaded and filtered on your machine | Every full audit (the `seo-backlinks` agent always runs) and `/seo backlinks` |
-| WebSearch and WebFetch (Claude Code tools) | The search and fetch backend of your Claude Code session | Search queries built from the audited site's brand, topics and keywords, and the URLs fetched | Full audits (`seo-geo`, `seo-cluster`, `seo-sxo`) and commands that research the SERP |
+| Web search and fetch (your agent's tools) | The search and fetch backend of your agent harness | Search queries built from the audited site's brand, topics and keywords, and the URLs fetched | Full audits (`seo-geo`, `seo-cluster`, `seo-sxo`) and commands that research the SERP |
 | `keyword_discover.py --autocomplete` | `suggestqueries.google.com` and `ac.duckduckgo.com` | Up to 15 queries: seed keywords taken from the crawled site (or passed with `--seeds`) and question variants of them | Opt-in only. The flag is off by default, and the skills pass it only after you agree in the conversation |
 | `domain_history.py` | WHOIS: the system `whois` binary, or `whois.iana.org` and the registry's WHOIS server on port 43 | The domain name | Only when this script is run; no audit runs it by default |
 

@@ -17,6 +17,7 @@ main() {
     EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
     [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
     SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
     SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
@@ -92,7 +93,7 @@ else:
     sys.exit(1)
 PY
             MCP_CONFIGURED=true
-            echo "✓ nanobanana-mcp already configured in ~/.claude.json"
+            echo "✓ nanobanana-mcp already configured in ${MCP_CONFIG_FILE}"
         fi
     fi
 
@@ -150,7 +151,7 @@ except BaseException:
         pass
     raise
 
-print('  ✓ nanobanana-mcp configured in ~/.claude.json')
+print(f'  ✓ nanobanana-mcp configured in {settings_path}')
 PY
         if [ $? -ne 0 ]; then
             echo "✗ Could not auto-configure MCP server."
@@ -170,24 +171,26 @@ PY
     mkdir -p "${AGENT_DIR}"
     cp "${SOURCE_DIR}/agents/seo-image-gen.md" "${AGENT_DIR}/seo-image-gen.md"
 
-    # Copy scripts and references to skill directory for $HOME/.agents/skills/seo-image-gen resolution
+    # Copy scripts and references next to the skill
     echo "→ Installing scripts and references..."
     mkdir -p "${SKILL_DIR}/scripts" "${SKILL_DIR}/references"
     cp "${SOURCE_DIR}/scripts/"*.py "${SKILL_DIR}/scripts/"
     cp "${SOURCE_DIR}/references/"*.md "${SKILL_DIR}/references/"
 
-    # Rewrite only files copied by this extension install. Manual installs have
-    # no ${CLAUDE_PLUGIN_ROOT}, so the canonical launcher token becomes the
-    # absolute installed path. The substitution is idempotent.
+    # Rewrite only files copied by this extension install: the canonical
+    # $HOME/.agents/skills/ root becomes the absolute skills root.
     for installed_doc in "${SKILL_DIR}/SKILL.md" "${SKILL_DIR}/references/"*.md "${AGENT_DIR}/seo-image-gen.md"; do
         [ -f "${installed_doc}" ] || continue
         temp_doc="${installed_doc}.agent-seo-tmp"
-        sed -e 's#"$HOME/.agents/skills/seo/scripts/agent-seo" run#"$HOME/.agents/skills/seo/scripts/agent-seo" run#g' \
-            -e 's#"$HOME/.agents/skills/seo/scripts/agent-seo" setup#"$HOME/.agents/skills/seo/scripts/agent-seo" setup#g' \
-            -e 's#"$HOME/.agents/skills/seo/scripts/agent-seo" doctor#"$HOME/.agents/skills/seo/scripts/agent-seo" doctor#g' \
+        sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
             "${installed_doc}" > "${temp_doc}"
         mv "${temp_doc}" "${installed_doc}"
     done
+
+    if [ "${HARNESS}" = "codex" ]; then
+        python3 "${HARNESS_PY}" codex-sync --name nanobanana-mcp >/dev/null \
+            && echo "✓ Mirrored nanobanana-mcp into the Codex config (\$CODEX_HOME/config.toml)"
+    fi
 
     # Pre-warm npm package without starting the MCP server binary.
     echo "→ Pre-downloading nanobanana-mcp..."
@@ -197,14 +200,14 @@ PY
     echo "✓ Banana Image Generation extension installed successfully!"
     echo ""
     echo "Usage:"
-    echo "  1. Start Claude Code:  claude"
-    echo "  2. Run commands:"
-    echo "     /seo image-gen og \"Professional SaaS dashboard\""
-    echo "     /seo image-gen hero \"Dramatic sunset over city skyline\""
-    echo "     /seo image-gen product \"Wireless headphones on marble\""
-    echo "     /seo image-gen infographic \"SEO ranking factors 2026\""
-    echo "     /seo image-gen custom \"Any creative concept\""
-    echo "     /seo image-gen batch \"Product variations\" 3"
+    echo "  1. Start a new session in your agent (Codex, Devin, Claude Code, Cursor, Gemini CLI, ...)."
+    echo "  2. Ask for, e.g.:"
+    echo "     seo image-gen og \"Professional SaaS dashboard\""
+    echo "     seo image-gen hero \"Dramatic sunset over city skyline\""
+    echo "     seo image-gen product \"Wireless headphones on marble\""
+    echo "     seo image-gen infographic \"SEO ranking factors 2026\""
+    echo "     seo image-gen custom \"Any creative concept\""
+    echo "     seo image-gen batch \"Product variations\" 3"
     echo ""
     echo "Full docs: extensions/banana/README.md"
     echo "To uninstall: ./extensions/banana/uninstall.sh"

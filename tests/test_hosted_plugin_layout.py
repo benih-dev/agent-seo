@@ -103,16 +103,12 @@ def test_installers_reference_the_scripts_launcher() -> None:
     assert 'cp "${TEMP_DIR}/agent-seo/scripts/agent-seo" "${SKILL_DIR}/scripts/agent-seo"' in unix
     assert 'chmod +x "${SKILL_DIR}/scripts/agent-seo"' in unix
     assert '"${SKILL_DIR}/scripts/agent-seo" setup' in unix
-    for subcommand in ("run", "setup", "doctor"):
-        assert f"s#{CANONICAL} {subcommand}#{MANUAL} {subcommand}#g" in unix
+    assert 'sed -e "s#\\$HOME/.agents/skills/#${skills_root_esc}#g"' in unix
     assert "bin/agent-seo" not in unix
 
     windows = (ROOT / "install.ps1").read_text(encoding="utf-8")
-    assert "Join-Path $ScriptsPath 'agent-seo'" in windows
-    assert "Join-Path $SkillDir 'scripts'" in windows
-    for subcommand in ("run", "setup", "doctor"):
-        assert f"'{CANONICAL} {subcommand}'" in windows
-        assert f"'{MANUAL} {subcommand}'" in windows
+    assert "$canonical = '$HOME/.agents/skills/'" in windows
+    assert "$text.Replace($canonical, $absolute)" in windows
     assert "bin/agent-seo" not in windows
 
 

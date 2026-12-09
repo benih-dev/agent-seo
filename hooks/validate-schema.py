@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Post-edit schema validation hook for Claude Code.
+"""Post-edit schema validation hook (optional Claude Code adapter).
 
 Validates JSON-LD schema after file edits. The file is already written when
 a PostToolUse hook runs, so nothing here can undo the edit; the hook makes
-sure Claude reads what is wrong:
+sure the agent reads what is wrong:
 
 - critical errors (placeholders, deprecated or retired types, invalid JSON,
   or unsafe HTML script-tag breakout sequences): exit 2, with the errors on
-  stderr, which Claude Code feeds back to Claude;
+  stderr, which Claude Code feeds back to the model;
 - warnings only: exit 0, with the warnings as hookSpecificOutput
-  additionalContext JSON on stdout, which Claude reads without an error
+  additionalContext JSON on stdout, which the model reads without an error
   notice (exit 1 would show them to the user only).
 
-Hook configuration in ~/.claude/settings.json:
+Claude Code hook configuration (installers rewrite $HOME/.agents/skills/ to the
+absolute skills root). Other harnesses can run the script directly on a file:
+`python validate-schema.py <file>`.
 {
   "hooks": {
     "PostToolUse": [
@@ -23,8 +25,8 @@ Hook configuration in ~/.claude/settings.json:
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/validate-schema.py",
+              "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+              "$HOME/.agents/skills/seo/hooks/validate-schema.py",
               "${tool_input.file_path}"
             ]
           }

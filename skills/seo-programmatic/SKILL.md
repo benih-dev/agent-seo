@@ -6,13 +6,13 @@ description: >
   thin content safeguards, and index bloat prevention. Use when user says
   "programmatic SEO", "pages at scale", "dynamic pages", "template pages",
   "generated pages", or "data-driven SEO".
-user-invocable: true
-argument-hint: "[url or plan]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[url or plan]"
 ---
 
 # Programmatic SEO Analysis & Planning

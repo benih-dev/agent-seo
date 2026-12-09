@@ -51,8 +51,7 @@ def test_standalone_installer_copies_scripts_beside_skill_file():
     installer = _text(EXTENSION / "install.sh")
     assert 'mkdir -p "${SKILL_DIR}/scripts" "${SKILL_DIR}/references"' in installer
     assert 'cp "${SOURCE_DIR}/scripts/"*.py "${SKILL_DIR}/scripts/"' in installer
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo" run' in installer
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo" run' in installer
+    assert 's#\\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g' in installer
 
 
 def test_top_level_installer_keeps_extension_scripts_under_core_extension_tree():

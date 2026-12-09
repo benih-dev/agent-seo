@@ -2,14 +2,14 @@
 
 ## Overview
 
-Agent SEO follows Anthropic's official Claude Code skill specification with a modular, multi-skill architecture.
+Agent SEO follows the [Agent Skills](https://agentskills.io/specification) format with a modular, multi-skill architecture. It is harness-agnostic: any agent that loads `SKILL.md` folders and can run a shell command uses it.
 
 ## Directory Structure
 
-The plugin ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integration + 5 extension mirrors) and 20 sub-agents (16 core + 1 framework integration + 3 extension mirrors).
+The suite ships 29 sub-skills (22 core + 1 orchestrator + 1 framework integration + 5 extension mirrors) and 20 sub-agents (16 core + 1 framework integration + 3 extension mirrors).
 
 ```
-~/.claude/plugins/.../agent-seo/
+agent-seo/                      # repository; installs copy it into <skills root>/seo and seo-*
 ├── skills/
 │   ├── seo/                    # Main orchestrator
 │   │   ├── SKILL.md
@@ -245,19 +245,18 @@ The standard-library runtime provides three operations: `run`, `setup`, and
 read-only `doctor`.
 
 The launcher lives in `scripts/` beside `runtime.py`, which it resolves as a
-sibling. A top-level `bin/` directory is not allowed: the claude.ai-hosted
-marketplace rejects such a plugin with `marketplace_sync_bin_directory_not_allowed`.
-Skills and agents therefore call the launcher by its plugin-relative path,
-`"$HOME/.agents/skills/seo/scripts/agent-seo" run <script.py>`, which Claude Code
-expands in skill body content, in `allowed-tools` Bash rules, and as an
-environment variable for hook processes. The quoting keeps the command correct
-when the plugin root contains spaces. Manual installers (`install.sh`,
-`install.ps1`) copy the launcher to `~/.agents/skills/seo/scripts/agent-seo`
-and rewrite that canonical token to the absolute path in every Markdown file
-they install, because a manual install has no plugin root.
+sibling, so an installed skill is self-contained.
+Skills and agents therefore call the launcher by its canonical path,
+`"$HOME/.agents/skills/seo/scripts/agent-seo" run <script.py>`, which any
+harness with a shell can execute; the quoting keeps the command correct when
+the path contains spaces. The installers (`install.sh`, `install.ps1`) copy the
+launcher to `<skills root>/seo/scripts/agent-seo` and rewrite the canonical
+`$HOME/.agents/skills/` prefix to the absolute skills root in every Markdown
+file they install, so `--harness claude`, `--harness cursor` and `--dir`
+installs resolve the same way.
 
-Plugin environments live under persistent `CLAUDE_PLUGIN_DATA`. Manual installs
-keep the compatible `~/.agents/skills/seo/.venv` location. A state marker records
+The runtime keeps its environment in `<skills root>/seo/.venv`, or under
+`AGENT_SEO_DATA_DIR` when that is set to a dedicated directory. A state marker records
 the runtime schema, requirements SHA-256, Python major and minor version, public
 plugin version, and browser state. Requirements, runtime-schema, or Python ABI
 changes require explicit setup; a version-only difference remains compatible and
@@ -392,7 +391,7 @@ extensions/
 1. Self-contained in `extensions/<name>/`
 2. Own `install.sh` (and `install.ps1` where Windows is supported) that copies files and configures MCP (where applicable)
 3. Own `uninstall.sh` (and `uninstall.ps1` where present) that reverses installation
-4. Installs the sub-skill mirror to the plugin's skill directory
-5. Installs the sub-agent mirror to the plugin's agent directory (extensions that ship one; lighter extensions are skill-only)
-6. MCP extensions merge their server entry into `~/.claude.json` non-destructively (PostHog uses `claude mcp add`); API-key extensions write only their `env` keys or their own config file
+4. Installs the sub-skill mirror into the selected harness skills root (`--harness`)
+5. Installs the sub-agent mirror into `<skills root>/seo/agents/` (extensions that ship one; lighter extensions are skill-only)
+6. MCP extensions merge their server entry non-destructively into the harness MCP config chosen by `scripts/agent_harness.py` (`~/.config/agent-seo/mcp.json`, Codex `config.toml`, `~/.gemini/settings.json`, `~/.cursor/mcp.json` or `~/.claude.json`); API-key extensions write only their own config file in `~/.config/agent-seo/`
 7. MCP server versions are pinned (`@<version>`) for supply-chain stability

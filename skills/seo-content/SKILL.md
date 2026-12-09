@@ -5,13 +5,13 @@ description: >
   citation readiness, plus last-mile draft cleanup (AI-typical phrasing and
   invisible Unicode watermark characters). Use for content-only analysis, not
   full-page technical checks.
-user-invocable: true
-argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[url]"
 ---
 
 # Content Quality & E-E-A-T Analysis

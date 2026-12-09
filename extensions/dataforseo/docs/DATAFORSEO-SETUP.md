@@ -42,7 +42,7 @@ DataForSEO uses a credit-based system:
 
 ## 4. Manual MCP Configuration
 
-If the installer's auto-configuration fails, add this to `~/.claude.json`:
+If the installer's auto-configuration fails, add this to your harness MCP config (`~/.config/agent-seo/mcp.json` by default):
 
 ```json
 {
@@ -65,7 +65,7 @@ Replace the username, password, and FIELD_CONFIG_PATH with your actual values.
 
 ## 5. Verify Installation
 
-After installing, start Claude Code and run:
+After installing, start a new agent session and run:
 
 ```
 /seo dataforseo serp test query

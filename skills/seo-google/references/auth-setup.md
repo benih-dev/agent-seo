@@ -131,7 +131,9 @@ Credential Tier: 2 -- Full (API key + Service Account + GA4)
 ## Per-Project Profiles
 
 To give a project its own Google account and properties, set
-`AGENT_SEO_PROFILE_DIR` in its `.claude/settings.local.json`:
+`AGENT_SEO_PROFILE_DIR` in the environment your agent runs with for that project
+(for example Claude Code's `.claude/settings.local.json`, or an `export` in the
+project's shell setup):
 
 ```json
 {"env": {"AGENT_SEO_PROFILE_DIR": "~/.config/agent-seo/profiles/project-xyz"}}

@@ -918,9 +918,9 @@ def test_installers_pass_credentials_through_env_not_source_or_argv():
 
 def test_uninstall_removes_the_config_and_the_legacy_env_entry():
     text = UNINSTALL_SH.read_text(encoding="utf-8")
-    assert ".config/agent-seo/matomo.json" in text
-    assert "MATOMO_API_TOKEN" in text, "must still clear the pre-v2.4.0 env entry"
-    assert "os.replace" in text, "the settings.json rewrite must stay atomic"
+    assert '${HOME}/.config/agent-seo' in text
+    assert '"${CONFIG_DIR}/matomo.json"' in text
+    assert "settings.json" not in text, "credentials never lived in a harness settings file"
 
 
 def _run_uninstall(tmp_path: Path, profile: str | None) -> Path:

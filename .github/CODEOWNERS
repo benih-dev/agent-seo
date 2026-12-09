@@ -22,8 +22,7 @@ SECURITY.md                         @AgriciDaniel
 # supply-chain surface.
 install.sh                          @AgriciDaniel
 install.ps1                         @AgriciDaniel
-.claude-plugin/plugin.json          @AgriciDaniel
-.claude-plugin/marketplace.json     @AgriciDaniel
+agent-seo.json                      @benih-dev
 requirements.txt                    @AgriciDaniel
 pyproject.toml                      @AgriciDaniel
 CITATION.cff                        @AgriciDaniel

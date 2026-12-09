@@ -52,7 +52,7 @@ install chromium`). No additional setup needed for either.
 
 ### Guidelines
 
-- All Python scripts should output JSON for Claude Code to parse
+- All Python scripts should output JSON for the agent to parse
 - Shell scripts should use `set -euo pipefail` for safety
 - SKILL.md files must stay under 500 lines
 - Reference files should be focused and under 200 lines

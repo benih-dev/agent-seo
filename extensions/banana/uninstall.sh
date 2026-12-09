@@ -1,43 +1,31 @@
 #!/usr/bin/env bash
+# Agent SEO: Banana image generation extension uninstaller.
+# Usage: ./extensions/banana/uninstall.sh [--harness agents|codex|devin|gemini|claude|cursor]
 set -euo pipefail
 
 main() {
-    echo "→ Uninstalling Banana Image Generation extension..."
-
-    # Remove skill (includes copied scripts and references)
-    rm -rf "${HOME}/.claude/skills/seo-image-gen"
-
-    # Remove agent
-    rm -f "${HOME}/.claude/agents/seo-image-gen.md"
-
-    # Ask before removing MCP server (user may use standalone banana skill)
-    MCP_CONFIG_FILE="${HOME}/.claude.json"
-    if [ -f "${MCP_CONFIG_FILE}" ]; then
-        # Check if standalone banana skill still exists
-        if [ -d "${HOME}/.claude/skills/banana" ]; then
-            echo "  ℹ  Standalone banana skill detected at ~/.claude/skills/banana/"
-            echo "  ℹ  Keeping nanobanana-mcp in ~/.claude.json (used by standalone skill)"
-        else
-            # No standalone skill, safe to remove MCP
-            python3 - "${MCP_CONFIG_FILE}" <<'PY' 2>/dev/null || echo "  ⚠  Could not auto-remove MCP config. Remove 'nanobanana-mcp' from ~/.claude.json manually."
-import json, os, sys
-settings_path = sys.argv[1]
-with open(settings_path, 'r') as f:
-    settings = json.load(f)
-if 'mcpServers' in settings and 'nanobanana-mcp' in settings['mcpServers']:
-    del settings['mcpServers']['nanobanana-mcp']
-    if not settings['mcpServers']:
-        del settings['mcpServers']
-    with open(settings_path, 'w') as f:
-        json.dump(settings, f, indent=2)
-    print('  ✓ Removed nanobanana-mcp from ~/.claude.json')
-else:
-    print('  ✓ No nanobanana-mcp entry in ~/.claude.json')
-PY
-        fi
-    fi
-
-    echo "✓ Banana Image Generation extension uninstalled."
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    CONFIG_DIR="${AGENT_SEO_PROFILE_DIR:-${HOME}/.config/agent-seo}"
+    echo "→ Uninstalling the Banana image generation extension from ${SKILLS_ROOT}..."
+    [ -d "${SKILLS_ROOT}/seo-image-gen" ] && rm -rf "${SKILLS_ROOT}/seo-image-gen" && echo "✓ Removed ${SKILLS_ROOT}/seo-image-gen" || true
+    [ -f "${SKILLS_ROOT}/seo/agents/seo-image-gen.md" ] && rm -f "${SKILLS_ROOT}/seo/agents/seo-image-gen.md" && echo "✓ Removed agent seo-image-gen" || true
+    [ -d "${SKILLS_ROOT}/seo/extensions/banana" ] && rm -rf "${SKILLS_ROOT}/seo/extensions/banana" && echo "✓ Removed ${SKILLS_ROOT}/seo/extensions/banana" || true
+    python3 "${HARNESS_PY}" mcp-remove --harness "${HARNESS}" --name nanobanana-mcp \
+        || echo "  ⚠  Could not remove the nanobanana-mcp MCP server; remove it from your harness MCP config by hand."
+    echo "✓ Banana image generation extension uninstalled."
 }
 
 main "$@"

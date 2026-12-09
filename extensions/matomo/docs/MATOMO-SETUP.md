@@ -30,8 +30,8 @@ The installer writes them to `~/.config/agent-seo/matomo.json` with `0600`
 permissions, atomically (temp file plus rename, so a crash never leaves a
 half-written or truncated credential file). This is the same location and the
 same guarded write pattern the `backlinks_auth` module uses for the Moz and
-Bing keys. The token is deliberately kept out of `~/.claude/settings.json`,
-which is a general-purpose config file that tooling reads, prints, and syncs.
+Bing keys. The token is deliberately kept out of harness settings files, which are
+general-purpose config files that tooling reads, prints, and syncs.
 
 For a per-project profile, run the installer with `AGENT_SEO_PROFILE_DIR`
 set to the directory that project uses. It then writes `matomo.json` there
@@ -79,8 +79,8 @@ export AGENT_SEO_LOCAL_TARGETS="matomo.internal:8080"
 Entries are `host` or `host:port`, comma-separated, matched exactly. A bare
 `host` matches any port on that host; `host:port` matches that port only.
 There is no wildcard, no range, and no "allow private" mode. To make it
-permanent, put the export in your shell profile or the `env` block of
-`~/.claude/settings.json`.
+permanent, put the export in your shell profile or your harness's environment
+settings.
 
 The allowlist is deliberately narrow, and the narrowness is the point:
 
@@ -129,19 +129,14 @@ have both GA4 and Matomo configured.
 ```
 
 This removes the skill, the agent, and
-`~/.config/agent-seo/matomo.json`, and clears any `MATOMO_*` entries a
-pre-v2.4.0 installer had left in `~/.claude/settings.json`.
+`~/.config/agent-seo/matomo.json` (pass `--harness` for a non-default skills root).
 
 A `matomo.json` in a `AGENT_SEO_PROFILE_DIR` profile stays; remove it by hand.
 
 PowerShell manual removal:
 
 ```powershell
-Remove-Item -Recurse -Force "$HOME\.claude\skills\seo-matomo"
-Remove-Item -Force "$HOME\.claude\agents\seo-matomo.md"
+Remove-Item -Recurse -Force "$HOME\.agents\skills\seo-matomo"
+Remove-Item -Force "$HOME\.agents\skills\seo\agents\seo-matomo.md"
 Remove-Item -Force "$HOME\.config\agent-seo\matomo.json"
 ```
-
-If you installed a pre-v2.4.0 build, also open `~/.claude/settings.json` and
-remove `MATOMO_URL`, `MATOMO_API_TOKEN`, and `MATOMO_SITE_ID` from the
-top-level `env` object.

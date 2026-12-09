@@ -1,68 +1,60 @@
 # Agent SEO: PostHog extension installer (Windows).
 #
-# Plugin installs already ship the skill (skills/seo-posthog) and the agent
-# (agents/seo-posthog.md), so only the MCP server is registered there. Manual
-# installs (~/.agents/skills/seo) also get the skill and agent copied. Data
-# comes from the PostHog MCP server, so no credential is collected or stored
-# here.
+# Copies the skill and agent into the selected harness skills root (-Harness,
+# default ~/.agents/skills) and can register the PostHog MCP server there. Data
+# comes from the PostHog MCP server, so no credential is collected or stored here.
+param([string]$Harness = '')
 $ErrorActionPreference = "Stop"
-$SkillDir = Join-Path $HOME ".claude/skills"
-$AgentsDir = Join-Path $HOME ".claude/agents"
+# Harness locations. Keep in step with scripts/agent_harness.py.
+$Harness = if ($Harness) { $Harness } elseif ($env:AGENT_SEO_HARNESS) { $env:AGENT_SEO_HARNESS } else { 'agents' }
+$Harness = $Harness.Trim().ToLower()
+if ($Harness -eq 'claude-code') { $Harness = 'claude' }
+if (@('agents','devin','generic','opencode','codex','gemini','claude','cursor') -notcontains $Harness) {
+    throw "Unknown harness: $Harness (use agents, codex, devin, gemini, opencode, claude, cursor)"
+}
+$SkillsRoot = if ($env:AGENT_SEO_SKILLS_DIR) { $env:AGENT_SEO_SKILLS_DIR } elseif ($Harness -eq 'claude') { Join-Path $HOME '.claude/skills' } elseif ($Harness -eq 'cursor') { Join-Path $HOME '.cursor/skills' } else { Join-Path $HOME '.agents/skills' }
+$SkillsRootFwd = ($SkillsRoot -replace '\\', '/').TrimEnd('/') + '/'
+$ProfileRoot = if ($env:AGENT_SEO_PROFILE_DIR) { $env:AGENT_SEO_PROFILE_DIR } else { Join-Path $HOME '.config/agent-seo' }
+$McpConfigPath = switch ($Harness) {
+    'claude' { Join-Path $HOME '.claude.json' }
+    'cursor' { Join-Path $HOME '.cursor/mcp.json' }
+    'gemini' { Join-Path $HOME '.gemini/settings.json' }
+    default  { Join-Path $ProfileRoot 'mcp.json' }
+}
+$HarnessPy = Join-Path $PSScriptRoot '../../scripts/agent_harness.py'
+if (-not (Test-Path $HarnessPy)) { $HarnessPy = Join-Path $SkillsRoot 'seo/scripts/agent_harness.py' }
+$SkillDir = $SkillsRoot
+$AgentsDir = Join-Path $SkillsRoot "seo/agents"
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$InstallMode = ""
-$PluginRoot = ""
-if (Test-Path (Join-Path $SkillDir "seo")) {
-    $InstallMode = "manual"
-} elseif ($env:CLAUDE_PLUGIN_ROOT -and (Test-Path (Join-Path $env:CLAUDE_PLUGIN_ROOT "skills/seo"))) {
-    $InstallMode = "plugin"; $PluginRoot = $env:CLAUDE_PLUGIN_ROOT
-} else {
-    $OwnRoot = Split-Path -Parent (Split-Path -Parent $SourceDir)
-    if ((Test-Path (Join-Path $OwnRoot "skills/seo")) -and (Test-Path (Join-Path $OwnRoot ".claude-plugin/plugin.json"))) {
-        $InstallMode = "plugin"; $PluginRoot = $OwnRoot
-    } else {
-        $Cached = Get-ChildItem -Path (Join-Path $HOME ".claude/plugins/cache/*/agent-seo/*/skills/seo") -Directory -ErrorAction SilentlyContinue | Select-Object -Last 1
-        if ($Cached) { $InstallMode = "plugin"; $PluginRoot = Split-Path -Parent (Split-Path -Parent $Cached.FullName) }
-    }
-}
-if (-not $InstallMode) { throw "agent-seo base not installed (no plugin install and no ~/.agents/skills/seo)." }
-if ($InstallMode -eq "plugin") {
-    Write-Host "agent-seo plugin detected: registering the MCP server only."
-    if (-not ((Test-Path (Join-Path $PluginRoot "skills/seo-posthog/SKILL.md")) -and (Test-Path (Join-Path $PluginRoot "agents/seo-posthog.md")))) {
-        Write-Host "! This plugin version does not ship the seo-posthog skill and agent yet. Update the agent-seo plugin, then /seo posthog will load."
-    }
-}
-if ($InstallMode -eq "manual") {
-    # Neither file carries a ${CLAUDE_PLUGIN_ROOT} launcher path, so a plain copy is correct.
-    $SkillTarget = Join-Path $SkillDir "seo-posthog"
-    New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
-    Copy-Item (Join-Path $SourceDir "skills/seo-posthog/SKILL.md") (Join-Path $SkillTarget "SKILL.md") -Force
-    Write-Host "Installed skill: $SkillTarget"
+if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "agent-seo is not installed in $SkillDir. Run install.ps1 -Harness $Harness from the repository root, then rerun this installer." }
+$SkillTarget = Join-Path $SkillDir "seo-posthog"
+New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
+Copy-Item (Join-Path $SourceDir "skills/seo-posthog/SKILL.md") (Join-Path $SkillTarget "SKILL.md") -Force
+Write-Host "Installed skill: $SkillTarget"
 
-    New-Item -ItemType Directory -Path $AgentsDir -Force | Out-Null
-    $AgentTarget = Join-Path $AgentsDir "seo-posthog.md"
-    Copy-Item (Join-Path $SourceDir "agents/seo-posthog.md") $AgentTarget -Force
-    Write-Host "Installed agent: $AgentTarget"
-}
+New-Item -ItemType Directory -Path $AgentsDir -Force | Out-Null
+$AgentTarget = Join-Path $AgentsDir "seo-posthog.md"
+Copy-Item (Join-Path $SourceDir "agents/seo-posthog.md") $AgentTarget -Force
+Write-Host "Installed agent: $AgentTarget"
 
-if (Get-Command claude -ErrorAction SilentlyContinue) {
-    Write-Host ""
-    $Reply = Read-Host "Register the PostHog MCP server now (https://mcp.posthog.com/mcp)? [y/N]"
-    if ($Reply -match '^[Yy]$') {
-        & claude mcp add --transport http posthog https://mcp.posthog.com/mcp
+Write-Host ""
+$Reply = Read-Host "Register the PostHog MCP server (https://mcp.posthog.com/mcp) for $Harness? [y/N]"
+if ($Reply -match '^[Yy]$') {
+    $RegPy = Get-Command py, python3, python -ErrorAction SilentlyContinue | Select-Object -First 1
+    $Registered = $false
+    if ($RegPy) {
+        & $RegPy.Source $HarnessPy mcp-add-http --harness $Harness --name posthog --url https://mcp.posthog.com/mcp
         # A native command's non-zero exit does not throw, even with Stop.
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "MCP server registered. Run /mcp in Claude Code to authenticate."
-        } else {
-            Write-Host "! Could not register the MCP server. See extensions/posthog/docs/POSTHOG-SETUP.md"
-        }
+        $Registered = ($LASTEXITCODE -eq 0)
     }
-} else {
-    Write-Host ""
-    Write-Host "! 'claude' CLI not found. Register the MCP server manually:"
-    Write-Host "  claude mcp add --transport http posthog https://mcp.posthog.com/mcp"
+    if ($Registered) {
+        Write-Host "MCP server registered. Authenticate it from your agent's MCP settings on first use."
+    } else {
+        Write-Host "! Could not register the MCP server. See extensions/posthog/docs/POSTHOG-SETUP.md"
+    }
 }
 
 Write-Host ""
 Write-Host "Use read-only PostHog access when you authenticate (see the setup doc)."
-Write-Host "Done. Verify inside Claude Code with: /seo posthog check"
+Write-Host "Done. Verify from your agent with: seo posthog check"
 Write-Host "Full docs: extensions/posthog/docs/POSTHOG-SETUP.md"

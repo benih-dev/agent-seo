@@ -1,5 +1,6 @@
 """Manual installers must preserve the runtime's repository-relative layout."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,9 +21,10 @@ def test_bash_installer_copies_google_update_data_beside_scripts() -> None:
 
 def test_powershell_installer_copies_google_update_data_beside_scripts() -> None:
     installer = _text("install.ps1")
-    assert '$DataPath = "$TempDir\\data"' in installer
-    assert '$SkillData = "$SkillDir\\data"' in installer
-    assert 'Copy-Item -Recurse -Force "$DataPath\\*" $SkillData' in installer
+    payloads = re.search(r"foreach \(\$payload in @\(([^)]*)\)\)", installer)
+    assert payloads and "'data'" in payloads.group(1)
+    assert "$to = Join-Path $SkillDir $payload" in installer
+    assert "Copy-Item -Recurse -Force (Join-Path $from '*') $to" in installer
 
 
 def test_runtime_import_validation_requires_html_clean_split_package() -> None:

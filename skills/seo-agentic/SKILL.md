@@ -8,13 +8,13 @@ description: >
   whether AI agents can use or browse the site, or about llms.txt or WebMCP.
   Exclude AI citability and brand signals (seo-geo) and commerce protocol
   depth (seo-ecommerce).
-user-invocable: true
-argument-hint: "[audit|fix|lighthouse|refresh] [url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[audit|fix|lighthouse|refresh] [url]"
 ---
 
 # Agentic Browsing Readiness

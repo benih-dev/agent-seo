@@ -84,4 +84,5 @@ def test_hub_invocation_keeps_the_command_word() -> None:
     invocation = next(line for line in text.splitlines() if line.startswith("**Invocation:**"))
     assert "$1" not in invocation
     assert "$2" not in invocation
-    assert invocation.startswith("**Invocation:** `/seo $ARGUMENTS`")
+    assert invocation.startswith("**Invocation:** ask for `seo <command> <url-or-argument>`")
+    assert "`/seo <command> ...`" in invocation

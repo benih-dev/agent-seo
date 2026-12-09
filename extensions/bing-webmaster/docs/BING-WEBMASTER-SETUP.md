@@ -31,8 +31,8 @@ You'll be prompted for:
 Both groups can be left blank if you only want one. The installer writes
 only the credentials you provide atomically to
 `~/.config/agent-seo/bing-webmaster.json` (mode `0600` on Unix; restricted
-to your Windows user SID via `icacls` on Windows), never into
-`~/.claude/settings.json`. Set `AGENT_SEO_PROFILE_DIR` to use a different
+to your Windows user SID via `icacls` on Windows), never into a
+harness settings file. Set `AGENT_SEO_PROFILE_DIR` to use a different
 config directory. Environment variables (`BING_WEBMASTER_API_KEY`,
 `INDEXNOW_KEY`, and `INDEXNOW_KEY_LOCATION`) still override the file when set.
 
@@ -61,17 +61,11 @@ guarantee indexing speed.
 ./extensions/bing-webmaster/uninstall.sh
 ```
 
-`uninstall.sh` removes `~/.config/agent-seo/bing-webmaster.json`, clears any
-legacy keys from `~/.claude/settings.json`, and, on a manual install, removes
-the copied skill. On a plugin install the skill stays, because the plugin
-provides it.
+`uninstall.sh` removes `~/.config/agent-seo/bing-webmaster.json` and the
+copied skill from the selected harness skills root (`--harness`).
 
-PowerShell manual removal (skip the first line on a plugin install):
+PowerShell manual removal (default skills root shown):
 ```powershell
-Remove-Item -Recurse -Force "$HOME\.claude\skills\seo-bing" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$HOME\.agents\skills\seo-bing" -ErrorAction SilentlyContinue
 Remove-Item -Force "$HOME\.config\agent-seo\bing-webmaster.json" -ErrorAction SilentlyContinue
 ```
-
-If you previously installed an older version that stored keys in
-`~/.claude/settings.json`, also remove `BING_WEBMASTER_API_KEY`,
-`INDEXNOW_KEY`, and `INDEXNOW_KEY_LOCATION` from its top-level `env` object.

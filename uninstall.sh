@@ -1,64 +1,83 @@
 #!/usr/bin/env bash
-# agent-seo manual-install uninstaller (Unix / macOS / Linux)
+# Agent SEO uninstaller (Unix / macOS / Linux)
 #
-# Removes the orchestrator skill (~/.agents/skills/seo), all sub-skills
-# (~/.agents/skills/seo-*), and all sub-agents (~/.agents/skills/seo/agents/seo-*.md).
+# Removes the orchestrator skill (seo), every seo-* skill, and the specialist
+# agent briefs from each selected skills root. Uses glob enumeration so new
+# skills are cleaned up without a new uninstaller.
 #
-# Uses glob enumeration rather than a hardcoded list so future skill
-# additions are cleaned up automatically without releasing a new
-# uninstaller.
-#
-# Plugin-install users should use Claude Code's own command instead:
-#   /plugin uninstall agent-seo@agricidaniel-agent-seo
-#   /plugin marketplace remove agricidaniel-agent-seo
+# Usage:
+#   bash uninstall.sh                         # ~/.agents/skills
+#   bash uninstall.sh --harness claude,codex  # every root the installer used
+#   bash uninstall.sh --dir ./.agents/skills  # project-local install
 set -euo pipefail
 
-SKILL_DIR="${HOME}/.agents/skills"
-AGENT_DIR="${HOME}/.agents/skills/seo/agents"
+harness_root() {
+    case "$1" in
+        agents|generic|codex|devin|gemini|opencode) printf '%s\n' "${HOME}/.agents/skills" ;;
+        claude|claude-code) printf '%s\n' "${HOME}/.claude/skills" ;;
+        cursor) printf '%s\n' "${HOME}/.cursor/skills" ;;
+        *) echo "✗ Unknown harness: $1 (use agents, codex, devin, gemini, opencode, claude, cursor)" >&2; return 1 ;;
+    esac
+}
+
+remove_path() {
+    local path="$1"
+    if [ -L "${path}" ]; then
+        rm -f "${path}"
+    elif [ -d "${path}" ]; then
+        rm -rf "${path}"
+    elif [ -f "${path}" ]; then
+        rm -f "${path}"
+    else
+        return 1
+    fi
+    echo "  Removed: ${path}"
+}
 
 main() {
+    local harnesses="${AGENT_SEO_HARNESS:-agents}" dir="${AGENT_SEO_SKILLS_DIR:-}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) harnesses="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) harnesses="${1#*=}"; shift ;;
+            --dir) dir="${2:?--dir needs a value}"; shift 2 ;;
+            --dir=*) dir="${1#*=}"; shift ;;
+            -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+            *) echo "✗ Unknown option: $1" >&2; return 2 ;;
+        esac
+    done
+
+    local roots=() claude_agents=0 harness root
+    [ -n "${dir}" ] && roots+=("${dir}")
+    IFS=',' read -r -a harness_list <<< "${harnesses}"
+    for harness in "${harness_list[@]}"; do
+        [ -n "${harness}" ] || continue
+        root=$(harness_root "${harness}")
+        case "${harness}" in claude|claude-code) claude_agents=1 ;; esac
+        [ -n "${dir}" ] || roots+=("${root}")
+    done
+
     echo "→ Uninstalling Agent SEO..."
-
-    local removed_skills=0
-    local removed_agents=0
-
-    # Allow empty globs to expand to nothing rather than the literal pattern
+    local removed=0 path
     shopt -s nullglob
-
-    # Remove orchestrator if present
-    if [ -d "${SKILL_DIR}/seo" ]; then
-        rm -rf "${SKILL_DIR}/seo"
-        echo "  Removed: ${SKILL_DIR}/seo"
-        removed_skills=$((removed_skills + 1))
+    for root in "${roots[@]}"; do
+        for path in "${root}/seo" "${root}"/seo-*; do
+            remove_path "${path}" && removed=$((removed + 1))
+        done
+    done
+    if [ "${claude_agents}" -eq 1 ]; then
+        for path in "${HOME}/.claude/agents"/seo-*.md; do
+            remove_path "${path}" && removed=$((removed + 1))
+        done
     fi
-
-    # Remove every seo-* sub-skill directory
-    for skill_path in "${SKILL_DIR}"/seo-*; do
-        if [ -d "${skill_path}" ]; then
-            rm -rf "${skill_path}"
-            echo "  Removed: ${skill_path}"
-            removed_skills=$((removed_skills + 1))
-        fi
-    done
-
-    # Remove every seo-*.md agent file
-    for agent_path in "${AGENT_DIR}"/seo-*.md; do
-        if [ -f "${agent_path}" ]; then
-            rm -f "${agent_path}"
-            echo "  Removed: ${agent_path}"
-            removed_agents=$((removed_agents + 1))
-        fi
-    done
-
     shopt -u nullglob
 
-    if [ "${removed_skills}" -eq 0 ] && [ "${removed_agents}" -eq 0 ]; then
-        echo "  Nothing to remove. Agent SEO does not appear to be installed."
-        echo "  If you installed via /plugin install, run /plugin uninstall instead."
+    if [ "${removed}" -eq 0 ]; then
+        echo "  Nothing to remove in: ${roots[*]}"
+        echo "  Pass the --harness or --dir you installed with."
         return 0
     fi
-
-    echo "✓ Agent SEO uninstalled (${removed_skills} skill dirs, ${removed_agents} agent files)."
+    echo "✓ Agent SEO uninstalled (${removed} entries). Profiles in ~/.config/agent-seo were kept."
 }
 
 main "$@"

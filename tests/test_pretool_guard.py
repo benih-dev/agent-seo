@@ -110,8 +110,8 @@ def test_hooks_json_registers_pretool_guard_for_all_three_gates() -> None:
         assert handler["type"] == "command"
         assert handler["command"] == "node"
         assert handler["args"] == [
-            "${CLAUDE_PLUGIN_ROOT}/hooks/run-python-hook.js",
-            "${CLAUDE_PLUGIN_ROOT}/hooks/pretool-guard.py",
+            "$HOME/.agents/skills/seo/hooks/run-python-hook.js",
+            "$HOME/.agents/skills/seo/hooks/pretool-guard.py",
         ]
         assert handler["timeout"] == 15
 

@@ -85,7 +85,7 @@ def test_posthog_agent_is_read_only_and_names_both_tool_spellings():
     assert "never send a query that is not" in text
     # The installer registers the server in lowercase, so every place that
     # names the tool must accept that spelling too.
-    assert "mcp add --transport http posthog " in _text(ROOT / "extensions/posthog/install.sh")
+    assert 'mcp-add-http --harness "${HARNESS}" --name posthog ' in _text(ROOT / "extensions/posthog/install.sh")
     for rel in ("skills/seo/SKILL.md", "extensions/posthog/skills/seo-posthog/SKILL.md",
                 "extensions/posthog/docs/POSTHOG-SETUP.md"):
         doc = _text(ROOT / rel)

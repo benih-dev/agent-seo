@@ -214,6 +214,9 @@ main() {
         sed -e "s#\$HOME/.agents/skills/#${skills_root_esc}#g" "${doc}" > "${temp_doc}"
         mv "${temp_doc}" "${doc}"
     }
+    if [ -f "${SKILL_DIR}/hooks/hooks.json" ]; then
+        rewrite_doc "${SKILL_DIR}/hooks/hooks.json"
+    fi
     for source_root in "${TEMP_DIR}/agent-seo/skills"/*; do
         [ -d "${source_root}" ] || continue
         skill_name=$(basename "${source_root}")

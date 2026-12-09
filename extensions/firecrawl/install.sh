@@ -17,6 +17,7 @@ main() {
     EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
     [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
     SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
     SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
@@ -98,7 +99,7 @@ main() {
     mkdir -p "${SKILL_DIR}"
     cp "${SOURCE_DIR}/skills/seo-firecrawl/SKILL.md" "${SKILL_DIR}/SKILL.md"
 
-    # Merge MCP config into ~/.claude.json
+    # Merge MCP config into the harness MCP file
     echo "-> Configuring MCP server..."
 
     # Credentials travel in the environment (never argv, never interpolated into the source string)
@@ -139,12 +140,17 @@ except BaseException:
         pass
     raise
 
-print('  v MCP server configured in ~/.claude.json')
+print(f'  v MCP server configured in {settings_path}')
 PY
     if [ $? -ne 0 ]; then
         echo "  Warning: Could not auto-configure MCP server."
-        echo "  Add the firecrawl-mcp server manually to ~/.claude.json"
+        echo "  Add the firecrawl-mcp server manually to ${MCP_CONFIG_FILE}"
         echo "  See: extensions/firecrawl/docs/FIRECRAWL-SETUP.md"
+    fi
+
+    if [ "${HARNESS}" = "codex" ]; then
+        python3 "${HARNESS_PY}" codex-sync --name firecrawl-mcp >/dev/null \
+            && echo "✓ Mirrored firecrawl-mcp into the Codex config (\$CODEX_HOME/config.toml)"
     fi
 
     # Pre-warm npm package without starting the MCP server binary.
@@ -155,12 +161,12 @@ PY
     echo "v Firecrawl extension installed successfully!"
     echo ""
     echo "Usage:"
-    echo "  1. Start Claude Code:  claude"
-    echo "  2. Run commands:"
-    echo "     /seo firecrawl crawl https://example.com"
-    echo "     /seo firecrawl map https://example.com"
-    echo "     /seo firecrawl scrape https://example.com/page"
-    echo "     /seo firecrawl search \"query\" https://example.com"
+    echo "  1. Start a new session in your agent (Codex, Devin, Claude Code, Cursor, Gemini CLI, ...)."
+    echo "  2. Ask for, e.g.:"
+    echo "     seo firecrawl crawl https://example.com"
+    echo "     seo firecrawl map https://example.com"
+    echo "     seo firecrawl scrape https://example.com/page"
+    echo "     seo firecrawl search \"query\" https://example.com"
     echo ""
     echo "Documentation: extensions/firecrawl/README.md"
     echo "To uninstall: ./extensions/firecrawl/uninstall.sh"

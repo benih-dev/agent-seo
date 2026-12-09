@@ -7,13 +7,13 @@ description: >
   indexation status, search performance, and organic traffic trends. Use when
   user says "search console", "GSC", "PageSpeed", "CrUX", "field data",
   "indexing API", "GA4 organic", "URL inspection", or "real CWV data".
-user-invocable: true
-argument-hint: "[command] [url|property]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[command] [url|property]"
 ---
 
 # Google SEO APIs

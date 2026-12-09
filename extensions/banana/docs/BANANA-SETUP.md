@@ -13,7 +13,7 @@
 ## MCP Server Configuration
 
 The installer configures this automatically. If you need to set it up manually,
-add to `~/.claude.json`:
+add to your harness MCP config (`~/.config/agent-seo/mcp.json` by default):
 
 ```json
 {
@@ -44,14 +44,14 @@ Run the validation script:
 Or check manually:
 1. `ls ~/.agents/skills/seo-image-gen/SKILL.md`:skill file exists
 2. `ls ~/.agents/skills/seo/agents/seo-image-gen.md`:agent file exists
-3. `grep nanobanana ~/.claude.json`:MCP configured
+3. `grep nanobanana your harness MCP config (`~/.config/agent-seo/mcp.json` by default)`:MCP configured
 
 ## Common Issues
 
 ### "MCP tools not available"
-- Restart Claude Code after installing the extension
+- Restart your agent after installing the extension
 - Verify your API key is valid at [aistudio.google.com](https://aistudio.google.com)
-- Check `~/.claude.json` has the nanobanana-mcp entry
+- Check your harness MCP config (`~/.config/agent-seo/mcp.json` by default) has the nanobanana-mcp entry
 
 ### "Rate limited (429)"
 - Check current free-tier limits in Google AI Studio
@@ -60,7 +60,7 @@ Or check manually:
 
 ### "IMAGE_SAFETY" error
 - The safety filter flagged your prompt (often a false positive)
-- Claude will suggest rephrased alternatives automatically
+- The agent will suggest rephrased alternatives automatically
 - Common triggers: certain color descriptions, implied scenarios
 - See `references/prompt-adaptation-safety.md` (Safety Filter Rephrase Strategies)
 
@@ -71,7 +71,7 @@ Or check manually:
 
 ### Generated images not appearing
 - Default output directory: `~/Documents/nanobanana_generated/`
-- Check the path returned by Claude after generation
+- Check the path returned by the agent after generation
 - Verify disk space is available
 
 ## ImageMagick (Optional)

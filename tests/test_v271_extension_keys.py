@@ -326,7 +326,7 @@ def test_helper_runs_as_a_script_from_the_manual_layouts(
 ):
     """The copied helper finds url_safety.py next to a manual install and
     fails with the no-key message (exit 2) before any network use."""
-    skills = tmp_path / "home" / ".claude" / "skills"
+    skills = tmp_path / "home" / ".agents" / "skills"
     core = skills / "seo" / "scripts"
     core.mkdir(parents=True)
     shutil.copy(ROOT / "scripts" / "url_safety.py", core / "url_safety.py")
@@ -349,141 +349,64 @@ def test_helper_runs_as_a_script_from_the_manual_layouts(
 # ---------------------------------------------------------------------------
 
 
-def _run_installer(installer: Path, home: Path, key: str = "new-key-123") -> subprocess.CompletedProcess:
+def _run_installer(installer: Path, home: Path, key: str = "new-key-123", *args: str) -> subprocess.CompletedProcess:
     env = os.environ.copy()
     env["HOME"] = str(home)
-    for name in ("AGENT_SEO_PROFILE_DIR", "CLAUDE_PLUGIN_ROOT"):
+    for name in ("AGENT_SEO_PROFILE_DIR", "AGENT_SEO_SKILLS_DIR", "AGENT_SEO_HARNESS"):
         env.pop(name, None)
     return subprocess.run(
-        ["bash", str(installer)], input=f"{key}\n", text=True, capture_output=True, env=env, timeout=60
+        ["bash", str(installer), *args], input=f"{key}\n", text=True, capture_output=True, env=env, timeout=60
     )
 
 
 @pytest.mark.parametrize("ext,env_var,cfg_file,host,header,prefix,get_path,post_path", VENDORS, ids=VENDOR_IDS)
+@pytest.mark.parametrize("harness,root", [(None, ".agents/skills"), ("codex", ".agents/skills"), ("claude", ".claude/skills")])
 @pytest.mark.skipif(os.name != "posix", reason="bash installer execution test requires POSIX")
-def test_install_sh_removes_legacy_settings_entry_through_a_symlink(
-    tmp_path, ext, env_var, cfg_file, host, header, prefix, get_path, post_path
+def test_install_sh_stores_the_key_and_points_the_skill_at_the_harness_root(
+    tmp_path, harness, root, ext, env_var, cfg_file, host, header, prefix, get_path, post_path
 ):
     home = tmp_path / "home"
-    (home / ".claude" / "skills" / "seo").mkdir(parents=True)
-    # settings.json is a symlink into a dotfiles directory, as some users keep it.
-    real_settings = tmp_path / "dotfiles" / "claude-settings.json"
-    real_settings.parent.mkdir()
-    real_settings.write_text(
-        json.dumps({"env": {env_var: "legacy-secret", "UNRELATED": "keep"}, "model": "x"}), encoding="utf-8"
-    )
-    os.chmod(real_settings, 0o640)
-    link = home / ".claude" / "settings.json"
-    link.symlink_to(real_settings)
-
-    res = _run_installer(ROOT / "extensions" / ext / "install.sh", home)
+    skills = home / root
+    (skills / "seo").mkdir(parents=True)
+    args = ("--harness", harness) if harness else ()
+    res = _run_installer(ROOT / "extensions" / ext / "install.sh", home, "new-key-123", *args)
     assert res.returncode == 0, res.stdout + res.stderr
 
     cfg = home / ".config" / "agent-seo" / cfg_file
     assert json.loads(cfg.read_text(encoding="utf-8"))[env_var] == "new-key-123"
-    assert link.is_symlink(), "the symlink must survive; the target is rewritten"
-    settings = json.loads(real_settings.read_text(encoding="utf-8"))
-    assert settings == {"env": {"UNRELATED": "keep"}, "model": "x"}
-    assert stat.S_IMODE(real_settings.stat().st_mode) == 0o640
-    assert f"removed legacy env.{env_var}" in res.stdout
-    assert "legacy-secret" not in res.stdout + res.stderr
+    assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
     assert "new-key-123" not in res.stdout + res.stderr
-    assert not list(real_settings.parent.glob(".settings.*")), "no temp file left behind"
+    text = (skills / f"seo-{ext}" / "SKILL.md").read_text(encoding="utf-8")
+    assert f'"{skills}/seo/scripts/agent-seo" run --extension {ext}' in text
+    assert "$HOME/.agents/skills/" not in text
+    for copy in (skills / f"seo-{ext}" / "scripts", skills / "seo" / "extensions" / ext / "scripts"):
+        assert (copy / f"{ext}_api.py").is_file()
+    # Credentials never go into a harness settings file.
+    assert not (home / ".claude" / "settings.json").exists()
 
 
 @pytest.mark.parametrize("ext,env_var,cfg_file,host,header,prefix,get_path,post_path", VENDORS, ids=VENDOR_IDS)
 @pytest.mark.skipif(os.name != "posix", reason="bash installer execution test requires POSIX")
-def test_install_sh_leaves_settings_alone_without_a_legacy_entry(
+def test_install_sh_refuses_without_a_base_install(
     tmp_path, ext, env_var, cfg_file, host, header, prefix, get_path, post_path
 ):
-    for index, content in enumerate(('{"env": {"UNRELATED": "keep"}}', "{not json", '["a list"]')):
-        home = tmp_path / f"home{index}"
-        (home / ".claude" / "skills" / "seo").mkdir(parents=True)
-        settings = home / ".claude" / "settings.json"
-        settings.write_text(content, encoding="utf-8")
-        res = _run_installer(ROOT / "extensions" / ext / "install.sh", home)
-        assert res.returncode == 0, res.stdout + res.stderr
-        assert settings.read_text(encoding="utf-8") == content
-        assert "removed legacy" not in res.stdout
-        assert (home / ".config" / "agent-seo" / cfg_file).is_file()
-
-
-def _fake_checkout(tmp_path: Path, ext: str) -> Path:
-    """A clone of the repo holding only what the extension installer reads."""
-    checkout = tmp_path / "clone"
-    shutil.copytree(ROOT / "extensions" / ext, checkout / "extensions" / ext,
-                    ignore=shutil.ignore_patterns("__pycache__"))
-    (checkout / "skills" / "seo").mkdir(parents=True)
-    (checkout / ".claude-plugin").mkdir()
-    (checkout / ".claude-plugin" / "plugin.json").write_text('{"name": "agent-seo"}', encoding="utf-8")
-    return checkout
-
-
-@pytest.mark.parametrize("ext,env_var,cfg_file,host,header,prefix,get_path,post_path", VENDORS, ids=VENDOR_IDS)
-@pytest.mark.skipif(os.name != "posix", reason="bash installer execution test requires POSIX")
-def test_install_sh_prefers_newest_plugin_install_over_its_own_checkout(
-    tmp_path, ext, env_var, cfg_file, host, header, prefix, get_path, post_path
-):
-    checkout = _fake_checkout(tmp_path, ext)
-    installer = checkout / "extensions" / ext / "install.sh"
-    skill = Path(".claude") / "skills" / f"seo-{ext}" / "SKILL.md"
-
-    # 1. No install anywhere and the clone has no runtime: refuse, store nothing.
     bare = tmp_path / "bare_home"
     bare.mkdir()
-    res = _run_installer(installer, bare)
+    res = _run_installer(ROOT / "extensions" / ext / "install.sh", bare)
     assert res.returncode == 1, res.stdout + res.stderr
     assert "not installed" in res.stdout
     assert not (bare / ".config").exists()
-    assert not (bare / skill).exists()
-
-    # 2. A plugin install exists: it wins, newest version by numeric order
-    #    (2.10.0 after 2.9.0, which a plain string sort gets wrong).
-    home = tmp_path / "plugin_home"
-    cache = home / ".claude" / "plugins" / "cache"
-    for market, version in (("m1", "2.9.0"), ("m1", "2.10.0"), ("m1", "2.2.0"), ("m2", "2.7.1"), ("m1", "tmp-build")):
-        (cache / market / "agent-seo" / version / "skills" / "seo").mkdir(parents=True)
-    res = _run_installer(installer, home)
-    assert res.returncode == 0, res.stdout + res.stderr
-    text = (home / skill).read_text(encoding="utf-8")
-    assert f'"{cache}/m1/agent-seo/2.10.0/scripts/agent-seo"' in text
-    assert str(checkout) not in text
-    assert "${CLAUDE_PLUGIN_ROOT}" not in text
-
-    # 3. The clone has its own runtime and nothing else is installed: use it.
-    venv_python = checkout / ".venv" / "bin" / "python"
-    venv_python.parent.mkdir(parents=True)
-    venv_python.write_text("#!/bin/sh\n", encoding="utf-8")
-    os.chmod(venv_python, 0o755)
-    dev = tmp_path / "dev_home"
-    dev.mkdir()
-    res = _run_installer(installer, dev)
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert f'"{checkout}/scripts/agent-seo"' in (dev / skill).read_text(encoding="utf-8")
-
-    # 4. Even then, an installed plugin still wins over the clone.
-    res = _run_installer(installer, home)
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert f'"{cache}/m1/agent-seo/2.10.0/scripts/agent-seo"' in (home / skill).read_text(encoding="utf-8")
+    assert not (bare / ".agents" / "skills" / f"seo-{ext}").exists()
 
 
 @pytest.mark.parametrize("ext,env_var,cfg_file,host,header,prefix,get_path,post_path", VENDORS, ids=VENDOR_IDS)
 def test_install_ps1_mirrors_the_sh_changes(ext, env_var, cfg_file, host, header, prefix, get_path, post_path):
     """PowerShell cannot run here; pin the equivalent logic by its text."""
     text = (ROOT / "extensions" / ext / "install.ps1").read_text(encoding="utf-8")
-    # version-aware cache pick, checked before the checkout, which needs a runtime
-    assert "[version]::TryParse" in text
-    assert text.index("if ($Cached)") < text.index("$PluginRoot = $OwnRoot")
-    assert ".venv/Scripts/python.exe" in text
+    assert "$SkillsRoot = " in text
+    assert "$Doc.Replace('$HOME/.agents/skills/', $SkillsRootFwd)" in text
     # helper copied wherever the auth script is copied
-    assert text.count(f"{ext}_api.py") >= 4
-    # legacy entry removed after the credential write, through a symlink, atomically
-    legacy = text.index("$LegacySettings = ")
-    assert text.index("Nothing was saved") < legacy
-    tail = text[legacy:]
-    assert "os.path.realpath(sys.argv[1])" in tail
-    assert f"env.pop('{env_var}')" in tail
-    assert "os.replace(tmp, path)" in tail
-    assert "Moved: removed legacy env." in tail
-    # the legacy snippet is a literal here-string, so PowerShell expands nothing in it
-    assert "$pyLegacy = @'" in text
+    assert text.count(f"{ext}_api.py") >= 3
+    assert "Nothing was saved" in text
+    for gone in ("plugins/cache", "CLAUDE_PLUGIN_ROOT", ".claude/settings.json", ".claude\\settings.json"):
+        assert gone not in text

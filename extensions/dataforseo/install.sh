@@ -17,6 +17,7 @@ main() {
     EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
     [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
     SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
     SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
@@ -33,19 +34,6 @@ main() {
     echo "║   For Agent SEO                     ║"
     echo "════════════════════════════════════════"
     echo ""
-
-    # Support both manual (~/.agents/skills/seo) and marketplace
-    # (plugin install -> ~/.claude/plugins/cache/.../skills/seo) installations.
-    # Resolve early using BASH_SOURCE so it works even when run from the plugin cache.
-    _EARLY_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    _PLUGIN_SEO_DIR="$(cd "${_EARLY_SCRIPT_DIR}/../.." 2>/dev/null && pwd)/skills/seo"
-    if [ ! -d "${SEO_SKILL_DIR}" ] && [ -d "${_PLUGIN_SEO_DIR}" ]; then
-        SEO_SKILL_DIR="${_PLUGIN_SEO_DIR}"
-    fi
-    if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/*/agent-seo/"*/skills/seo 2>/dev/null | tail -n1 || true)
-        [ -n "${_GLOB_MATCH}" ] && [ -d "${_GLOB_MATCH}" ] && SEO_SKILL_DIR="${_GLOB_MATCH}"
-    fi
 
     # Check prerequisites
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
@@ -127,7 +115,7 @@ main() {
     echo "→ Installing field config..."
     cp "${SOURCE_DIR}/field-config.json" "${SEO_SKILL_DIR}/dataforseo-field-config.json"
 
-    # Merge MCP config into ~/.claude.json
+    # Merge MCP config into the harness MCP file
     echo "→ Configuring MCP server..."
     FIELD_CONFIG_PATH="${SEO_SKILL_DIR}/dataforseo-field-config.json"
 
@@ -174,12 +162,17 @@ except BaseException:
         pass
     raise
 
-print('  ✓ MCP server configured in ~/.claude.json')
+print(f'  ✓ MCP server configured in {settings_path}')
 PY
     if [ $? -ne 0 ]; then
         echo "  ⚠  Could not auto-configure MCP server."
-        echo "  Add the dataforseo server manually to ~/.claude.json"
+        echo "  Add the dataforseo server manually to ${MCP_CONFIG_FILE}"
         echo "  See: extensions/dataforseo/docs/DATAFORSEO-SETUP.md"
+    fi
+
+    if [ "${HARNESS}" = "codex" ]; then
+        python3 "${HARNESS_PY}" codex-sync --name dataforseo >/dev/null \
+            && echo "✓ Mirrored dataforseo into the Codex config (\$CODEX_HOME/config.toml)"
     fi
 
     # Pre-warm npm package without starting the MCP server binary.
@@ -190,12 +183,12 @@ PY
     echo "✓ DataForSEO extension installed successfully!"
     echo ""
     echo "Usage:"
-    echo "  1. Start Claude Code:  claude"
-    echo "  2. Run commands:"
-    echo "     /seo dataforseo serp best coffee shops"
-    echo "     /seo dataforseo keywords seo tools"
-    echo "     /seo dataforseo backlinks example.com"
-    echo "     /seo dataforseo ai-mentions your brand"
+    echo "  1. Start a new session in your agent (Codex, Devin, Claude Code, Cursor, Gemini CLI, ...)."
+    echo "  2. Ask for, e.g.:"
+    echo "     seo dataforseo serp best coffee shops"
+    echo "     seo dataforseo keywords seo tools"
+    echo "     seo dataforseo backlinks example.com"
+    echo "     seo dataforseo ai-mentions your brand"
     echo ""
     echo "All 23 commands: see extensions/dataforseo/README.md"
     echo "To uninstall: ./extensions/dataforseo/uninstall.sh"

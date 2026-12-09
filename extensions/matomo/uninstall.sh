@@ -1,59 +1,31 @@
 #!/usr/bin/env bash
+# Agent SEO: Matomo extension uninstaller.
+# Usage: ./extensions/matomo/uninstall.sh [--harness agents|codex|devin|gemini|claude|cursor]
 set -euo pipefail
-SKILL_DIR="${HOME}/.claude/skills/seo-matomo"
-AGENT_FILE="${HOME}/.claude/agents/seo-matomo.md"
-SETTINGS_JSON="${HOME}/.claude/settings.json"
-CONFIG_JSON="${HOME}/.config/claude-seo/matomo.json"
-[ -d "${SKILL_DIR}" ] && rm -rf "${SKILL_DIR}" && echo "✓ Removed ${SKILL_DIR}"
-[ -f "${AGENT_FILE}" ] && rm -f "${AGENT_FILE}" && echo "✓ Removed ${AGENT_FILE}"
-if [ -n "${CLAUDE_SEO_PROFILE_DIR:-}" ]; then
-    echo "CLAUDE_SEO_PROFILE_DIR is set: kept ${CONFIG_JSON}."
-else
-    [ -f "${CONFIG_JSON}" ] && rm -f "${CONFIG_JSON}" && echo "✓ Removed ${CONFIG_JSON}"
-fi
-# Installers before v2.4.0 put the token in settings.json env. Clear it there
-# too, so an upgrade-then-uninstall does not leave the old copy behind.
-if [ -f "${SETTINGS_JSON}" ]; then
-    python3 - "${SETTINGS_JSON}" <<'PY'
-import json, os, sys, tempfile
-path = sys.argv[1]
-try:
-    with open(path) as fh:
-        data = json.load(fh)
-except (OSError, json.JSONDecodeError):
-    sys.exit(0)
-env = data.get("env", {})
-removed = []
-for k in ("MATOMO_URL", "MATOMO_API_TOKEN", "MATOMO_TOKEN",
-          "MATOMO_SITE_ID", "MATOMO_IDSITE"):
-    if k in env:
-        env.pop(k)
-        removed.append(k)
-if removed:
-    directory = os.path.dirname(path) or "."
-    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".settings.", suffix=".json")
-    try:
-        os.fchmod(fd, 0o600)
-    except (AttributeError, OSError):
-        pass
-    try:
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh, indent=2)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    print("Cleared " + ", ".join(removed) + " from " + path)
-PY
-fi
 
-echo "Note: matomo.json copies in CLAUDE_SEO_PROFILE_DIR profiles were not"
-echo "touched; remove them by hand."
-echo "Note: CLAUDE_SEO_LOCAL_TARGETS, if you set it for a private instance,"
-echo "is your own environment setting and was not touched."
+main() {
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    CONFIG_DIR="${AGENT_SEO_PROFILE_DIR:-${HOME}/.config/agent-seo}"
+    echo "→ Uninstalling the Matomo extension from ${SKILLS_ROOT}..."
+    [ -d "${SKILLS_ROOT}/seo-matomo" ] && rm -rf "${SKILLS_ROOT}/seo-matomo" && echo "✓ Removed ${SKILLS_ROOT}/seo-matomo" || true
+    [ -f "${SKILLS_ROOT}/seo/agents/seo-matomo.md" ] && rm -f "${SKILLS_ROOT}/seo/agents/seo-matomo.md" && echo "✓ Removed agent seo-matomo" || true
+    [ -d "${SKILLS_ROOT}/seo/extensions/matomo" ] && rm -rf "${SKILLS_ROOT}/seo/extensions/matomo" && echo "✓ Removed ${SKILLS_ROOT}/seo/extensions/matomo" || true
+    [ -f "${CONFIG_DIR}/matomo.json" ] && rm -f "${CONFIG_DIR}/matomo.json" && echo "✓ Removed ${CONFIG_DIR}/matomo.json" || true
+    echo "Note: AGENT_SEO_LOCAL_TARGETS, if you set it for a private instance, is your own setting and was not touched."
+    echo "✓ Matomo extension uninstalled."
+}
+
+main "$@"

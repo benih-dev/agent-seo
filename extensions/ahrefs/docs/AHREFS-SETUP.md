@@ -1,7 +1,7 @@
 # Ahrefs extension setup
 
 Wires the official [`@ahrefs/mcp@0.0.11`](https://www.npmjs.com/package/@ahrefs/mcp)
-server into your Claude Code session so the `seo-ahrefs` skill can call
+server into your agent session so the `seo-ahrefs` skill can call
 live Ahrefs data.
 
 ## Install
@@ -14,19 +14,19 @@ live Ahrefs data.
 The installer:
 
 1. Verifies Node.js 22+ is on `$PATH` (the `.sh` installer also verifies Python 3,
-   used only for its `~/.claude.json` merge script; the `.ps1` installer
+   used only for its your harness MCP config (`~/.config/agent-seo/mcp.json` by default) merge script; the `.ps1` installer
    merges natively with `ConvertTo-Json` and needs no Python).
 2. Prompts for your Ahrefs API token (input is hidden).
 3. Pre-warms the `@ahrefs/mcp@0.0.11` npm package via `npx --yes` so the first
    MCP call doesn't spend 10+ seconds downloading.
 4. Copies `skills/seo-ahrefs/SKILL.md` into `~/.agents/skills/seo-ahrefs/`.
-5. Atomically writes `mcpServers.ahrefs` into `~/.claude.json`
+5. Atomically writes `mcpServers.ahrefs` into your harness MCP config (`~/.config/agent-seo/mcp.json` by default)
    with your token in the `env` block. The settings file is `chmod 0o600`
    after the merge (same hardening as the OAuth token).
 
 ## Verify
 
-Open a new Claude Code session and ask:
+Open a new agent session and ask:
 
 ```
 /seo ahrefs metrics https://example.com
@@ -43,7 +43,7 @@ Re-run the installer to pre-warm or run `npx --yes --package=@ahrefs/mcp@0.0.11 
 
 The Python merge script is idempotent: re-running only replaces the
 `mcpServers.ahrefs.env.AHREFS_API_TOKEN` value, leaving the rest of
-`~/.claude.json` intact.
+your harness MCP config (`~/.config/agent-seo/mcp.json` by default) intact.
 
 ## Uninstall
 

@@ -1,11 +1,27 @@
 # Agent SEO Installer for Windows
-# PowerShell installation script
+#
+# Installs the Agent Skills suite for any harness that reads SKILL.md folders:
+#   agents (default)  ~\.agents\skills   Codex, Devin, Gemini CLI, OpenCode, generic
+#   codex | devin | gemini | opencode     aliases of "agents"
+#   claude            ~\.claude\skills   (+ ~\.claude\agents for the specialist agents)
+#   cursor            ~\.cursor\skills
+#
+# Usage:
+#   .\install.ps1                              # ~\.agents\skills
+#   .\install.ps1 -Harness claude,codex        # copy once, link into the others
+#   .\install.ps1 -Dir .\.agents\skills        # project-local install
+#   .\install.ps1 -Source C:\src\agent-seo     # install from a checkout
+param(
+    [string]$Harness = $(if ($env:AGENT_SEO_HARNESS) { $env:AGENT_SEO_HARNESS } else { 'agents' }),
+    [string]$Dir = $env:AGENT_SEO_SKILLS_DIR,
+    [string]$Source = $env:AGENT_SEO_SOURCE
+)
 
 $ErrorActionPreference = "Stop"
 
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "|   Agent SEO - Installer             |" -ForegroundColor Cyan
-Write-Host "|   Claude Code SEO Skill              |" -ForegroundColor Cyan
+Write-Host "|   Agent Skills SEO suite             |" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -136,13 +152,33 @@ try {
     exit 1
 }
 
-# Set paths
-$SkillDir = "$env:USERPROFILE\.claude\skills\seo"
-$AgentDir = "$env:USERPROFILE\.claude\agents"
+# Harness roots. Keep in step with install.sh and scripts/agent_harness.py.
+function Get-HarnessRoot([string]$Name) {
+    switch ($Name.Trim().ToLower()) {
+        { @('agents','generic','codex','devin','gemini','opencode') -contains $_ } { return (Join-Path $env:USERPROFILE '.agents\skills') }
+        { @('claude','claude-code') -contains $_ } { return (Join-Path $env:USERPROFILE '.claude\skills') }
+        'cursor' { return (Join-Path $env:USERPROFILE '.cursor\skills') }
+        default { throw "Unknown harness: $Name (use agents, codex, devin, gemini, opencode, claude, cursor)" }
+    }
+}
+
+$HarnessList = @($Harness -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($HarnessList.Count -eq 0) { $HarnessList = @('agents') }
+$HarnessRoots = @($HarnessList | ForEach-Object { Get-HarnessRoot $_ })
+if ($Dir) {
+    $SkillsRoot = [System.IO.Path]::GetFullPath($Dir)
+} else {
+    $SkillsRoot = $HarnessRoots[0]
+}
+$ExtraRoots = @($HarnessRoots | Where-Object { $_ -ne $SkillsRoot } | Select-Object -Unique)
+$WantsClaude = @($HarnessList | Where-Object { @('claude','claude-code') -contains $_.ToLower() }).Count -gt 0
+
+$SkillDir = Join-Path $SkillsRoot 'seo'
+$AgentDir = Join-Path $SkillDir 'agents'
 $RepoUrl = "https://github.com/benih-dev/agent-seo"
 # Pin to a specific release tag to prevent silent updates from main.
 # This default MUST be bumped on every release. CI guard
-# (tests/test_manifest_consistency.py) enforces this matches plugin.json.
+# (tests/test_manifest_consistency.py) enforces this matches agent-seo.json.
 # Override: $env:AGENT_SEO_TAG = 'main'; .\install.ps1
 $RepoTag = if ($env:AGENT_SEO_TAG) { $env:AGENT_SEO_TAG } else { 'v2.7.1' }
 
@@ -150,204 +186,136 @@ $RepoTag = if ($env:AGENT_SEO_TAG) { $env:AGENT_SEO_TAG } else { 'v2.7.1' }
 New-Item -ItemType Directory -Force -Path $SkillDir | Out-Null
 New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
 
-# Clone to temp directory
 $TempDir = Join-Path $env:TEMP "agent-seo-install"
-if (Test-Path $TempDir) {
-    Remove-Item -Recurse -Force $TempDir
-}
-
 $keepTemp = ($env:AGENT_SEO_KEEP_TEMP -eq '1')
+$usesTemp = -not $Source
 
 try {
-    Write-Host ">> Downloading Agent SEO ($RepoTag)..." -ForegroundColor Yellow
-    $clone = Invoke-External -Exe 'git' -Args @('clone','-c','core.autocrlf=false','--depth','1','--branch',$RepoTag,$RepoUrl,$TempDir) -Quiet
-    if ($clone.ExitCode -ne 0) {
-        throw "git clone failed. Output:`n$($clone.Output -join "`n")"
+    if ($Source) {
+        $SrcDir = (Resolve-Path $Source).Path
+        if (-not (Test-Path (Join-Path $SrcDir 'skills\seo\SKILL.md'))) {
+            throw "$SrcDir is not an agent-seo checkout (skills\seo\SKILL.md missing)."
+        }
+        Write-Host ">> Installing from $SrcDir..." -ForegroundColor Yellow
+    } else {
+        if (Test-Path $TempDir) {
+            Remove-Item -Recurse -Force $TempDir
+        }
+        Write-Host ">> Downloading Agent SEO ($RepoTag)..." -ForegroundColor Yellow
+        $clone = Invoke-External -Exe 'git' -Args @('clone','-c','core.autocrlf=false','--depth','1','--branch',$RepoTag,$RepoUrl,$TempDir) -Quiet
+        if ($clone.ExitCode -ne 0) {
+            throw "git clone failed. Output:`n$($clone.Output -join "`n")"
+        }
+        $SrcDir = $TempDir
     }
 
-    # Copy skill files
-    Write-Host "=> Installing skill files..." -ForegroundColor Yellow
-    $skillSource = Join-Path $TempDir 'skills\seo'
-    if (-not (Test-Path $skillSource)) {
-        throw "Could not find skill source folder in repo clone."
+    Write-Host "=> Installing skills into $SkillsRoot..." -ForegroundColor Yellow
+    $SkillsPath = Join-Path $SrcDir 'skills'
+    $installedSkills = @()
+    Get-ChildItem -Directory $SkillsPath | ForEach-Object {
+        $target = Join-Path $SkillsRoot $_.Name
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Copy-Item -Recurse -Force (Join-Path $_.FullName '*') $target
+        $installedSkills += $target
     }
-    Copy-Item -Recurse -Force (Join-Path $skillSource '*') $SkillDir
 
-    # Copy sub-skills
-    $SkillsPath = "$TempDir\skills"
-    if (Test-Path $SkillsPath) {
-        Get-ChildItem -Directory $SkillsPath | ForEach-Object {
-            $target = "$env:USERPROFILE\.claude\skills\$($_.Name)"
-            New-Item -ItemType Directory -Force -Path $target | Out-Null
-            Copy-Item -Recurse -Force "$($_.FullName)\*" $target
+    # Shared payload lives beside the orchestrator skill.
+    foreach ($payload in @('schema', 'data', 'pdf', 'scripts', 'hooks')) {
+        $from = Join-Path $SrcDir $payload
+        if (Test-Path $from) {
+            $to = Join-Path $SkillDir $payload
+            New-Item -ItemType Directory -Force -Path $to | Out-Null
+            Copy-Item -Recurse -Force (Join-Path $from '*') $to
         }
     }
 
-    # Copy schema templates
-    $SchemaPath = "$TempDir\schema"
-    if (Test-Path $SchemaPath) {
-        $SkillSchema = "$SkillDir\schema"
-        New-Item -ItemType Directory -Force -Path $SkillSchema | Out-Null
-        Copy-Item -Recurse -Force "$SchemaPath\*" $SkillSchema
-    }
-
-    # Copy deterministic data files consumed by bundled scripts such as
-    # seo_updates.py. Keep the repository-relative data\ layout intact.
-    $DataPath = "$TempDir\data"
-    if (Test-Path $DataPath) {
-        $SkillData = "$SkillDir\data"
-        New-Item -ItemType Directory -Force -Path $SkillData | Out-Null
-        Copy-Item -Recurse -Force "$DataPath\*" $SkillData
-    }
-
-    # Copy reference docs
-    $PdfPath = "$TempDir\pdf"
-    if (Test-Path $PdfPath) {
-        $SkillPdf = "$SkillDir\pdf"
-        New-Item -ItemType Directory -Force -Path $SkillPdf | Out-Null
-        Copy-Item -Recurse -Force "$PdfPath\*" $SkillPdf
-    }
-
-    # Copy agents
-    Write-Host "=> Installing subagents..." -ForegroundColor Yellow
-    $AgentsPath = Join-Path $TempDir 'agents'
+    Write-Host "=> Installing specialist agent briefs..." -ForegroundColor Yellow
+    $AgentsPath = Join-Path $SrcDir 'agents'
     if (Test-Path $AgentsPath) {
         Copy-Item -Force (Join-Path $AgentsPath '*.md') $AgentDir -ErrorAction SilentlyContinue
     }
 
-    # Copy shared scripts
-    $ScriptsPath = "$TempDir\scripts"
-    if (Test-Path $ScriptsPath) {
-        $SkillScripts = "$SkillDir\scripts"
-        New-Item -ItemType Directory -Force -Path $SkillScripts | Out-Null
-        Copy-Item -Recurse -Force "$ScriptsPath\*" $SkillScripts
-    }
-
-    # Copy the stable launcher used by skill and agent instructions. It ships in
-    # scripts/ (never a top-level bin/, which hosted marketplaces reject) and
-    # resolves runtime.py as a sibling, so it lands beside the copied scripts.
-    $LauncherSource = Join-Path $ScriptsPath 'agent-seo'
-    $SkillLauncherDir = Join-Path $SkillDir 'scripts'
-    if (Test-Path $LauncherSource) {
-        New-Item -ItemType Directory -Force -Path $SkillLauncherDir | Out-Null
-        Copy-Item -Force $LauncherSource (Join-Path $SkillLauncherDir 'agent-seo')
-    }
-
-    # Copy hooks
-    Write-Host "  Note: hook enforcement requires plugin install; manual hook copy is best-effort." -ForegroundColor Yellow
-    $HooksPath = "$TempDir\hooks"
-    if (Test-Path $HooksPath) {
-        $SkillHooks = "$SkillDir\hooks"
-        New-Item -ItemType Directory -Force -Path $SkillHooks | Out-Null
-        Copy-Item -Recurse -Force "$HooksPath\*" $SkillHooks
-    }
-
-    # Copy extensions (optional add-ons: dataforseo, banana)
-    $ExtensionsPath = Join-Path $TempDir 'extensions'
+    $ExtensionsPath = Join-Path $SrcDir 'extensions'
     if (Test-Path $ExtensionsPath) {
-        Write-Host "=> Installing extensions..." -ForegroundColor Yellow
+        Write-Host "=> Installing extension skills (credentials are set up per extension)..." -ForegroundColor Yellow
         Get-ChildItem -Directory $ExtensionsPath | ForEach-Object {
             $extName = $_.Name
             $extDir = $_.FullName
-            # Extension skills
             $extSkills = Join-Path $extDir 'skills'
             if (Test-Path $extSkills) {
                 Get-ChildItem -Directory $extSkills | ForEach-Object {
-                    $target = "$env:USERPROFILE\.claude\skills\$($_.Name)"
+                    $target = Join-Path $SkillsRoot $_.Name
                     New-Item -ItemType Directory -Force -Path $target | Out-Null
-                    Copy-Item -Recurse -Force "$($_.FullName)\*" $target
+                    Copy-Item -Recurse -Force (Join-Path $_.FullName '*') $target
+                    if ($installedSkills -notcontains $target) { $installedSkills += $target }
                 }
             }
-            # Extension agents
             $extAgents = Join-Path $extDir 'agents'
             if (Test-Path $extAgents) {
                 Copy-Item -Force (Join-Path $extAgents '*.md') $AgentDir -ErrorAction SilentlyContinue
             }
-            # Extension references
-            $extRefs = Join-Path $extDir 'references'
-            if (Test-Path $extRefs) {
-                $refTarget = "$SkillDir\extensions\$extName\references"
-                New-Item -ItemType Directory -Force -Path $refTarget | Out-Null
-                Copy-Item -Recurse -Force "$extRefs\*" $refTarget
-            }
-            # Extension scripts
-            $extScripts = Join-Path $extDir 'scripts'
-            if (Test-Path $extScripts) {
-                $scriptTarget = "$SkillDir\extensions\$extName\scripts"
-                New-Item -ItemType Directory -Force -Path $scriptTarget | Out-Null
-                Copy-Item -Recurse -Force "$extScripts\*" $scriptTarget
+            foreach ($part in @('references', 'scripts')) {
+                $from = Join-Path $extDir $part
+                if (Test-Path $from) {
+                    $to = Join-Path $SkillDir "extensions\$extName\$part"
+                    New-Item -ItemType Directory -Force -Path $to | Out-Null
+                    Copy-Item -Recurse -Force (Join-Path $from '*') $to
+                }
             }
         }
     }
 
-    # Copy requirements.txt to skill dir for retry
-    $reqFile = Join-Path $TempDir 'requirements.txt'
+    $reqFile = Join-Path $SrcDir 'requirements.txt'
     $installedReqFile = Join-Path $SkillDir 'requirements.txt'
     if (Test-Path $reqFile) {
         Copy-Item -Force $reqFile $installedReqFile
     }
-    $pluginManifest = Join-Path $TempDir '.claude-plugin\plugin.json'
-    if (Test-Path $pluginManifest) {
-        Copy-Item -Force $pluginManifest (Join-Path $SkillDir 'runtime-plugin.json')
+    $manifest = Join-Path $SrcDir 'agent-seo.json'
+    if (Test-Path $manifest) {
+        Copy-Item -Force $manifest (Join-Path $SkillDir 'runtime-manifest.json')
     }
 
-    # Manual installs have no ${CLAUDE_PLUGIN_ROOT}. Rewrite the canonical
-    # launcher token in installed Markdown to the absolute installed path.
-    # Claude Code's Bash tool expands $HOME on Windows as well as Unix. The
-    # replacement consumes the plugin-root token, so a second pass is a no-op.
-    $pluginRunner = '"$HOME/.agents/skills/seo/scripts/agent-seo" run'
-    $manualRunner = '"$HOME/.agents/skills/seo/scripts/agent-seo" run'
-    $installedDocs = @()
-    Get-ChildItem -Path $SkillsPath -Directory | ForEach-Object {
-        $sourceRoot = $_.FullName
-        $targetRoot = "$env:USERPROFILE\.claude\skills\$($_.Name)"
-        $installedDocs += Get-ChildItem -Path $sourceRoot -Recurse -File -Filter '*.md' | ForEach-Object {
-            $relative = $_.FullName.Substring($sourceRoot.Length).TrimStart('\','/')
-            Get-Item (Join-Path $targetRoot $relative) -ErrorAction SilentlyContinue
-        }
-    }
-    Get-ChildItem -Path $ExtensionsPath -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-        $extName = $_.Name
-        $extSkills = Join-Path $_.FullName 'skills'
-        Get-ChildItem -Path $extSkills -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-            $sourceRoot = $_.FullName
-            $targetRoot = "$env:USERPROFILE\.claude\skills\$($_.Name)"
-            $installedDocs += Get-ChildItem -Path $sourceRoot -Recurse -File -Filter '*.md' | ForEach-Object {
-                $relative = $_.FullName.Substring($sourceRoot.Length).TrimStart('\','/')
-                Get-Item (Join-Path $targetRoot $relative) -ErrorAction SilentlyContinue
-            }
-        }
-        $extRefs = Join-Path $_.FullName 'references'
-        if (Test-Path $extRefs) {
-            $targetRefs = Join-Path $SkillDir "extensions\$extName\references"
-            $installedDocs += Get-ChildItem -Path $extRefs -Recurse -File -Filter '*.md' | ForEach-Object {
-                $relative = $_.FullName.Substring($extRefs.Length).TrimStart('\','/')
-                Get-Item (Join-Path $targetRefs $relative) -ErrorAction SilentlyContinue
-            }
-        }
-    }
-    $agentSources = @()
-    $agentSources += Get-ChildItem -Path $AgentsPath -File -Filter '*.md' -ErrorAction SilentlyContinue
-    $agentSources += Get-ChildItem -Path $ExtensionsPath -Recurse -File -Filter '*.md' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Directory.Name -eq 'agents' }
-    $installedDocs += $agentSources | ForEach-Object {
-        Get-Item (Join-Path $AgentDir $_.Name) -ErrorAction SilentlyContinue
-    }
+    # Instructions name the canonical $HOME/.agents/skills/ root. Rewrite it in
+    # the installed Markdown to the absolute skills root (forward slashes work
+    # in every Windows shell an agent uses). A second pass is a no-op.
+    $canonical = '$HOME/.agents/skills/'
+    $absolute = ($SkillsRoot -replace '\\', '/').TrimEnd('/') + '/'
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $installedDocs | ForEach-Object {
+    $installedDocs = @()
+    foreach ($root in $installedSkills) {
+        $installedDocs += Get-ChildItem -Path $root -Recurse -File -Filter '*.md' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notlike '*\.venv\*' }
+    }
+    $hooksJson = Get-Item -Path (Join-Path $SkillDir 'hooks/hooks.json') -ErrorAction SilentlyContinue
+    if ($hooksJson) { $installedDocs += $hooksJson }
+    $installedDocs | Select-Object -Unique | ForEach-Object {
         $text = [System.IO.File]::ReadAllText($_.FullName)
-        $pluginSetup = '"$HOME/.agents/skills/seo/scripts/agent-seo" setup'
-        $pluginDoctor = '"$HOME/.agents/skills/seo/scripts/agent-seo" doctor'
-        $manualSetup = '"$HOME/.agents/skills/seo/scripts/agent-seo" setup'
-        $manualDoctor = '"$HOME/.agents/skills/seo/scripts/agent-seo" doctor'
-        $updated = $text.Replace($pluginRunner, $manualRunner)
-        $updated = $updated.Replace($pluginSetup, $manualSetup)
-        $updated = $updated.Replace($pluginDoctor, $manualDoctor)
-        # Read-tool paths need the absolute skills directory, not a variable.
-        $updated = $updated.Replace('$HOME/.agents/skills/', (($env:USERPROFILE -replace '\\', '/') + '/.claude/skills/'))
+        $updated = $text.Replace($canonical, $absolute)
         if ($updated -ne $text) {
             [System.IO.File]::WriteAllText($_.FullName, $updated, $utf8NoBom)
         }
+    }
+
+    # Other harness roots get directory junctions (no admin rights needed),
+    # falling back to a copy.
+    foreach ($root in $ExtraRoots) {
+        Write-Host "=> Linking skills into $root..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+        foreach ($installed in $installedSkills) {
+            $dest = Join-Path $root (Split-Path -Leaf $installed)
+            if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+            try {
+                New-Item -ItemType Junction -Path $dest -Target $installed | Out-Null
+            } catch {
+                Copy-Item -Recurse -Force $installed $dest
+            }
+        }
+    }
+    if ($WantsClaude) {
+        $ClaudeAgents = Join-Path $env:USERPROFILE '.claude\agents'
+        Write-Host "=> Copying specialist agents into $ClaudeAgents..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Force -Path $ClaudeAgents | Out-Null
+        Copy-Item -Force (Join-Path $AgentDir 'seo-*.md') $ClaudeAgents -ErrorAction SilentlyContinue
     }
 
     # Use the same standard-library runtime on Windows. It creates an isolated
@@ -364,21 +332,22 @@ try {
 } catch {
     Write-Host ""
     Write-Host "[x] Installation failed: $($_.Exception.Message)" -ForegroundColor Red
-    if ($keepTemp -and (Test-Path $TempDir)) {
+    if ($usesTemp -and $keepTemp -and (Test-Path $TempDir)) {
         Write-Host "Temp dir kept at: $TempDir" -ForegroundColor Yellow
     }
     throw
 } finally {
-    if (-not $keepTemp -and (Test-Path $TempDir)) {
+    if ($usesTemp -and -not $keepTemp -and (Test-Path $TempDir)) {
         Remove-Item -Recurse -Force $TempDir
     }
 }
 
 Write-Host ""
-Write-Host "[+] Agent SEO installed successfully!" -ForegroundColor Green
+Write-Host "[+] Agent SEO installed into $SkillsRoot" -ForegroundColor Green
 Write-Host ""
 Write-Host "Usage:" -ForegroundColor Cyan
-Write-Host "  1. Start Claude Code:  claude"
-Write-Host "  2. Run commands:       /seo audit https://example.com"
+Write-Host "  Open your agent (Codex, Devin, Claude Code, Cursor, Gemini CLI, ...) and ask for"
+Write-Host "  the skill, e.g. `"seo audit https://example.com`" (slash-command harnesses: /seo audit ...)."
 Write-Host ""
 Write-Host "Python deps location: $installedReqFile" -ForegroundColor Gray
+Write-Host "To uninstall: .\uninstall.ps1 -Dir `"$SkillsRoot`"" -ForegroundColor Gray

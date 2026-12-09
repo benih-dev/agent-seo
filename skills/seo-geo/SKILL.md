@@ -5,13 +5,13 @@ description: >
   citability, entity clarity, crawler access, brand signals, and passage
   structure. Use when the user asks about AI Overviews, AI Mode, ChatGPT,
   Perplexity or Gemini citations, GEO, or AI search visibility.
-user-invocable: true
-argument-hint: "[url]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[url]"
 ---
 
 # AI Search / GEO Optimization (May 2026)

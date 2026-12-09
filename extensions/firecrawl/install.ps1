@@ -7,12 +7,10 @@ Write-Host "  For Agent SEO" -ForegroundColor Cyan
 Write-Host "====================================" -ForegroundColor Cyan
 Write-Host ""
 
-$SkillDir = "$env:USERPROFILE\.claude\skills\seo-firecrawl"
-$SeoSkillDir = "$env:USERPROFILE\.claude\skills\seo"
-# MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
-# NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
-# there, so entries written to settings.json silently never load.
-$McpConfigFile = "$env:USERPROFILE\.claude.json"
+$SkillDir = (Join-Path $SkillsRoot "seo-firecrawl")
+$SeoSkillDir = (Join-Path $SkillsRoot "seo")
+# MCP servers go to the harness MCP config ($McpConfigPath above).
+$McpConfigFile = $McpConfigPath
 
 # Check prerequisites
 if (-not (Test-Path $SeoSkillDir)) {
@@ -83,14 +81,15 @@ $settingsContent.mcpServers | Add-Member -NotePropertyName 'firecrawl-mcp' -Note
     env = @{ FIRECRAWL_API_KEY = $apiKeyPlain }
 } -Force
 # Write atomically: stage to a temp file in the same directory, then swap
-# it into place, so a crash mid-write never leaves ~/.claude.json truncated
+# it into place, so a crash mid-write never leaves the harness MCP config truncated
 # or half-written (it is shared with Claude Code and other installers).
 # -Depth 100 (not the ConvertTo-Json default of 2, or the previous 10) so an
-# existing ~/.claude.json with deeply nested config round-trips intact.
-$TempConfigFile = Join-Path (Split-Path -Parent $McpConfigFile) ".claude.json.$([guid]::NewGuid().ToString('N')).tmp"
+# existing the harness MCP config with deeply nested config round-trips intact.
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $McpConfigPath) | Out-Null
+$TempConfigFile = Join-Path (Split-Path -Parent $McpConfigFile) ".agent-seo.$([guid]::NewGuid().ToString('N')).tmp"
 $jsonText = $settingsContent | ConvertTo-Json -Depth 100
 # Write without a byte-order mark: on Windows PowerShell 5.1, Set-Content -Encoding UTF8
-# emits a BOM and Node's JSON.parse rejects it, which would make ~/.claude.json unreadable.
+# emits a BOM and Node's JSON.parse rejects it, which would make the harness MCP config unreadable.
 [System.IO.File]::WriteAllText($TempConfigFile, $jsonText, (New-Object System.Text.UTF8Encoding $false))
 # Restrict the staged temp file to the current user by SID before swapping it
 # into place, eliminating any window where credentials inherit parent ACLs.
@@ -98,12 +97,19 @@ try {
     $Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     & icacls $TempConfigFile /inheritance:r /grant:r "*$($Sid):F" | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+        Write-Host "  Note: could not restrict $McpConfigPath ACL; review manually." -ForegroundColor Yellow
     }
 } catch {
-    Write-Host "  Note: could not restrict ~/.claude.json ACL; review manually." -ForegroundColor Yellow
+    Write-Host "  Note: could not restrict $McpConfigPath ACL; review manually." -ForegroundColor Yellow
 }
 Move-Item -Path $TempConfigFile -Destination $McpConfigFile -Force
+if ($Harness -eq 'codex') {
+    # Codex reads MCP servers from $CODEX_HOME/config.toml (TOML); mirror the entry there.
+    $SyncPy = Get-Command py, python3, python -ErrorAction SilentlyContinue | Select-Object -First 1
+    $Synced = $false
+    if ($SyncPy) { & $SyncPy.Source $HarnessPy codex-sync --name firecrawl-mcp | Out-Null; $Synced = ($LASTEXITCODE -eq 0) }
+    if ($Synced) { Write-Host "Mirrored firecrawl-mcp into the Codex config." } else { Write-Host "! Run: python $HarnessPy codex-sync --name firecrawl-mcp" }
+}
 Write-Host "  v MCP server configured" -ForegroundColor Green
 
 # Pre-warm (ignore non-fatal npm stderr notices under Stop)
@@ -119,6 +125,6 @@ Write-Host ""
 Write-Host "v Firecrawl extension installed!" -ForegroundColor Green
 Write-Host ""
 Write-Host "Usage:"
-Write-Host "  /seo firecrawl crawl https://example.com"
-Write-Host "  /seo firecrawl map https://example.com"
-Write-Host "  /seo firecrawl scrape https://example.com/page"
+Write-Host "  seo firecrawl crawl https://example.com"
+Write-Host "  seo firecrawl map https://example.com"
+Write-Host "  seo firecrawl scrape https://example.com/page"

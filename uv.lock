@@ -390,7 +390,7 @@ wheels = [
 ]
 
 [[package]]
-name = "claude-seo"
+name = "agent-seo"
 version = "2.7.1"
 source = { virtual = "." }
 dependencies = [

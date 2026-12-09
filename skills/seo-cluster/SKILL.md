@@ -5,14 +5,14 @@ description: >
   with internal links. Use for planning; `/seo cluster execute` then writes the
   posts with claude-blog's blog-write skill when it is installed, or content
   briefs when it is not.
-user-invocable: true
-argument-hint: "<seed-keyword or url>"
 license: MIT
 metadata:
   author: AgriciDaniel
   original_author: "Lutfiya Miller (Pro Hub Challenge Winner)"
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "<seed-keyword or url>"
 ---
 
 # Semantic Topic Clustering
@@ -234,8 +234,8 @@ When `/seo cluster execute` is invoked:
 ```
 Test: Is a `blog-write` skill available in this session (any plugin namespace,
 for example claude-blog:blog-write)? If unsure, check both install layouts:
-  ~/.agents/skills/blog/SKILL.md                                (manual install)
-  ~/.claude/plugins/cache/*/claude-blog/*/skills/blog/SKILL.md   (plugin install)
+  ~/.agents/skills/blog/SKILL.md                                (Agent Skills install)
+  ~/.claude/skills/blog/SKILL.md or a Claude Code plugin cache  (Claude Code)
 ```
 
 **If claude-blog IS installed:**

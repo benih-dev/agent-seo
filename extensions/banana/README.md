@@ -24,7 +24,7 @@ The installer will:
 1. Verify Agent SEO is installed
 2. Prompt for your Google AI API key (if nanobanana-mcp not already configured)
 3. Install the `seo-image-gen` skill and agent
-4. Configure the MCP server in `~/.claude.json`
+4. Configure the MCP server in your harness MCP config (`~/.config/agent-seo/mcp.json` by default)
 
 ## Commands
 
@@ -55,7 +55,7 @@ CSV batch planning helper:
 
 ## How It Works
 
-Claude acts as a **Creative Director**. It never passes raw text to the API.
+The agent acts as a **Creative Director**. It never passes raw text to the API.
 Instead, it analyzes your intent, selects the optimal domain mode, and constructs
 an optimized prompt using a proven 6-component Reasoning Brief system:
 
@@ -68,7 +68,7 @@ an optimized prompt using a proven 6-component Reasoning Brief system:
 
 ## Post-Generation SEO Checklist
 
-After every generation, Claude provides:
+After every generation, the agent provides:
 - Alt text suggestion (descriptive, names the subject)
 - SEO-friendly file naming convention
 - WebP conversion command

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Agent SEO: Ahrefs extension installer.
 #
-# Wires the official @ahrefs/mcp server into ~/.claude.json and
-# copies the seo-ahrefs mirror skill into ~/.agents/skills/.
+# Wires the official @ahrefs/mcp server into the selected harness MCP config
+# and copies the seo-ahrefs mirror skill into its skills root (default ~/.agents/skills).
 #
 # Prereq: an Ahrefs API token. Get one at https://ahrefs.com/api.
 set -euo pipefail
@@ -20,6 +20,7 @@ main() {
     EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
     [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
     SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
     SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
@@ -50,7 +51,7 @@ main() {
     }
 
     if [ ! -d "${SKILL_DIR}/seo" ]; then
-        echo "✗ agent-seo base plugin not installed."
+        echo "✗ agent-seo base skills are not installed in ${SKILL_DIR}."
         echo "  Install it first:"
         echo "    git clone --depth 1 --branch v2.7.1 https://github.com/benih-dev/agent-seo.git"
         echo "    bash agent-seo/install.sh"
@@ -75,7 +76,7 @@ main() {
         "${SOURCE_DIR}/skills/seo-ahrefs/SKILL.md" > "${SKILL_DIR}/seo-ahrefs/SKILL.md"
     echo "✓ Installed skill: ${SKILL_DIR}/seo-ahrefs/SKILL.md"
 
-    # Merge MCP config into ~/.claude.json atomically.
+    # Merge MCP config into the harness MCP file atomically.
     mkdir -p "$(dirname "${MCP_CONFIG_JSON}")"
     AGENT_SEO_SECRET="${AHREFS_TOKEN}" python3 - "${MCP_CONFIG_JSON}" <<'PY'
 import json
@@ -114,9 +115,14 @@ except BaseException:
 print(f"✓ Wrote mcpServers.ahrefs to {path}")
 PY
 
+    if [ "${HARNESS}" = "codex" ]; then
+        python3 "${HARNESS_PY}" codex-sync --name ahrefs >/dev/null \
+            && echo "✓ Mirrored ahrefs into the Codex config (\$CODEX_HOME/config.toml)"
+    fi
+
     echo
-    echo "Done. Open a new Claude Code session and run:"
-    echo "  /seo ahrefs metrics https://example.com"
+    echo "Done. Start a new agent session and ask for:"
+    echo "  seo ahrefs metrics https://example.com"
     echo
     echo "Full docs: extensions/ahrefs/docs/AHREFS-SETUP.md"
 }

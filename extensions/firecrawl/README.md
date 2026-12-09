@@ -56,7 +56,7 @@ When installed, other Agent SEO skills automatically leverage Firecrawl:
 ## Troubleshooting
 
 **MCP not connecting?**
-- Check: `cat ~/.claude.json | python3 -m json.tool | grep firecrawl`
+- Check: `cat your harness MCP config (`~/.config/agent-seo/mcp.json` by default) | python3 -m json.tool | grep firecrawl`
 - Manual config: See [FIRECRAWL-SETUP.md](docs/FIRECRAWL-SETUP.md)
 
 **Credits exhausted?**

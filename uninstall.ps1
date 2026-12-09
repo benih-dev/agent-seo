@@ -1,69 +1,74 @@
 #!/usr/bin/env pwsh
-# agent-seo manual-install uninstaller (Windows)
+# Agent SEO uninstaller (Windows)
 #
-# Removes the orchestrator skill (~/.agents/skills/seo), all sub-skills
-# (~/.agents/skills/seo-*), and all sub-agents (~/.agents/skills/seo/agents/seo-*.md).
+# Removes the orchestrator skill (seo), every seo-* skill, and the specialist
+# agent briefs from each selected skills root. Uses glob enumeration so new
+# skills are cleaned up without a new uninstaller.
 #
-# Uses glob enumeration rather than a hardcoded list so future skill
-# additions are cleaned up automatically without releasing a new
-# uninstaller.
-#
-# Plugin-install users should use Claude Code's own command instead:
-#   /plugin uninstall agent-seo@agricidaniel-agent-seo
-#   /plugin marketplace remove agricidaniel-agent-seo
+# Usage:
+#   .\uninstall.ps1                          # ~\.agents\skills
+#   .\uninstall.ps1 -Harness claude,codex    # every root the installer used
+#   .\uninstall.ps1 -Dir .\.agents\skills    # project-local install
+param(
+    [string]$Harness = $(if ($env:AGENT_SEO_HARNESS) { $env:AGENT_SEO_HARNESS } else { 'agents' }),
+    [string]$Dir = $env:AGENT_SEO_SKILLS_DIR
+)
 
 $ErrorActionPreference = "Stop"
 
-function Write-Color($Color, $Text) {
-    Write-Host $Text -ForegroundColor $Color
+# Keep in step with install.ps1, install.sh and scripts/agent_harness.py.
+function Get-HarnessRoot([string]$Name) {
+    switch ($Name.Trim().ToLower()) {
+        { @('agents','generic','codex','devin','gemini','opencode') -contains $_ } { return (Join-Path $env:USERPROFILE '.agents\skills') }
+        { @('claude','claude-code') -contains $_ } { return (Join-Path $env:USERPROFILE '.claude\skills') }
+        'cursor' { return (Join-Path $env:USERPROFILE '.cursor\skills') }
+        default { throw "Unknown harness: $Name (use agents, codex, devin, gemini, opencode, claude, cursor)" }
+    }
 }
 
-function Main {
-    $SkillDir = Join-Path (Join-Path $env:USERPROFILE ".claude") "skills"
-    $AgentDir = Join-Path (Join-Path $env:USERPROFILE ".claude") "agents"
-
-    Write-Color Cyan "=== Uninstalling agent-seo ==="
-    Write-Host ""
-
-    $removedSkills = 0
-    $removedAgents = 0
-
-    # Remove orchestrator if present
-    $orchestratorPath = Join-Path $SkillDir "seo"
-    if (Test-Path $orchestratorPath -PathType Container) {
-        Remove-Item -Recurse -Force $orchestratorPath
-        Write-Color Green "  Removed: $orchestratorPath"
-        $removedSkills++
+function Remove-Entry([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return $false }
+    if ($item.LinkType) {
+        # A junction or symlink: remove the link, never the target.
+        $item.Delete()
+    } else {
+        Remove-Item -LiteralPath $Path -Recurse -Force
     }
-
-    # Remove every seo-* sub-skill directory
-    if (Test-Path $SkillDir -PathType Container) {
-        foreach ($subSkill in @(Get-ChildItem -Path $SkillDir -Directory -Filter "seo-*" -ErrorAction SilentlyContinue)) {
-            Remove-Item -Recurse -Force $subSkill.FullName
-            Write-Color Green "  Removed: $($subSkill.FullName)"
-            $removedSkills++
-        }
-    }
-
-    # Remove every seo-*.md agent file
-    if (Test-Path $AgentDir -PathType Container) {
-        foreach ($agentFile in @(Get-ChildItem -Path $AgentDir -File -Filter "seo-*.md" -ErrorAction SilentlyContinue)) {
-            Remove-Item -Force $agentFile.FullName
-            Write-Color Green "  Removed: $($agentFile.FullName)"
-            $removedAgents++
-        }
-    }
-
-    Write-Host ""
-    if ($removedSkills -eq 0 -and $removedAgents -eq 0) {
-        Write-Color Yellow "Nothing to remove. Agent SEO does not appear to be installed."
-        Write-Color Yellow "If you installed via /plugin install, run /plugin uninstall instead."
-        return
-    }
-
-    Write-Color Cyan "=== agent-seo uninstalled ($removedSkills skill dirs, $removedAgents agent files) ==="
-    Write-Host ""
-    Write-Color Yellow "Restart Claude Code to complete removal."
+    Write-Host "  Removed: $Path" -ForegroundColor Green
+    return $true
 }
 
-Main
+$HarnessList = @($Harness -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$Roots = @()
+if ($Dir) { $Roots += [System.IO.Path]::GetFullPath($Dir) }
+foreach ($h in $HarnessList) {
+    $root = Get-HarnessRoot $h
+    if (-not $Dir) { $Roots += $root }
+}
+$Roots = @($Roots | Select-Object -Unique)
+$WantsClaude = @($HarnessList | Where-Object { @('claude','claude-code') -contains $_.ToLower() }).Count -gt 0
+
+Write-Host "=== Uninstalling Agent SEO ===" -ForegroundColor Cyan
+$removed = 0
+foreach ($root in $Roots) {
+    if (-not (Test-Path $root -PathType Container)) { continue }
+    foreach ($entry in @(Get-ChildItem -Path $root -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq 'seo' -or $_.Name -like 'seo-*' })) {
+        if (Remove-Entry $entry.FullName) { $removed++ }
+    }
+}
+if ($WantsClaude) {
+    $claudeAgents = Join-Path $env:USERPROFILE '.claude\agents'
+    if (Test-Path $claudeAgents -PathType Container) {
+        foreach ($agentFile in @(Get-ChildItem -Path $claudeAgents -File -Filter 'seo-*.md' -ErrorAction SilentlyContinue)) {
+            if (Remove-Entry $agentFile.FullName) { $removed++ }
+        }
+    }
+}
+
+if ($removed -eq 0) {
+    Write-Host "Nothing to remove in: $($Roots -join ', '). Pass the -Harness or -Dir you installed with." -ForegroundColor Yellow
+    return
+}
+Write-Host "=== Agent SEO uninstalled ($removed entries). Profiles in ~\.config\agent-seo were kept. ===" -ForegroundColor Cyan

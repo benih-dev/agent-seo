@@ -19,21 +19,23 @@ credentials: authentication belongs to the MCP server.
 
 On Windows, run `.\extensions\posthog\install.ps1` in PowerShell.
 
-The `seo-posthog` skill and agent ship with the agent-seo plugin, so on a
-plugin install the installer copies nothing; run it from the plugin or repository
-folder. On a manual install (`~/.agents/skills/seo`) it copies the skill to
-`~/.agents/skills/seo-posthog/` and the agent to `~/.agents/skills/seo/agents/seo-posthog.md`.
-In both cases it then offers to register the MCP server with `claude mcp add`.
+Run it from the repository with the same `--harness` you installed agent-seo
+with. It copies the skill to `<skills root>/seo-posthog/` and the agent to
+`<skills root>/seo/agents/seo-posthog.md`, then offers to register the MCP
+server in that harness's MCP config (see the table in `AGENTS.md`).
 
 ## 2. Connect the MCP server
 
-Manual equivalent:
+Manual equivalent (pick your harness):
 
 ```bash
-claude mcp add --transport http posthog https://mcp.posthog.com/mcp
+"$HOME/.agents/skills/seo/scripts/agent-seo" run agent_harness.py mcp-add-http --harness codex --name posthog --url https://mcp.posthog.com/mcp
+codex mcp add posthog --url https://mcp.posthog.com/mcp      # Codex CLI
+claude mcp add --transport http posthog https://mcp.posthog.com/mcp   # Claude Code
 ```
 
-Then run `/mcp` inside Claude Code and authenticate, with the read-only login
+Then authenticate from your agent's MCP settings (`codex mcp login posthog`,
+`/mcp` in Claude Code, Cursor's MCP panel), with the read-only login
 or key recommended above. For EU Cloud or self-hosted PostHog, use the matching
 MCP URL from the PostHog docs. Check the PostHog MCP documentation for the
 current URL, auth options and how to scope a key to read-only.
@@ -69,6 +71,5 @@ During `/seo audit`, the agent is spawned when PostHog MCP tools are available.
 ./extensions/posthog/uninstall.sh
 ```
 
-On a manual install this removes the copied skill and agent. On a plugin install
-both stay, because the plugin provides them. The MCP server registration is not
-touched; remove it with `claude mcp remove posthog`.
+This removes the copied skill and agent and the `posthog` MCP entry from the
+selected harness's config (`--harness`).

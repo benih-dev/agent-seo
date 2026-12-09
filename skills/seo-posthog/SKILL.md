@@ -5,7 +5,7 @@ metadata:
   author: AgriciDaniel
   original_author: AlexMili
   version: "2.7.1"
-compatibility: "Requires the PostHog MCP server (https://mcp.posthog.com/mcp) connected to Claude Code. No local credentials are stored by this extension. The skill and agent ship with the agent-seo plugin; extensions/posthog/install.sh registers the MCP server and, on a manual install, also copies both."
+compatibility: "Requires the PostHog MCP server (https://mcp.posthog.com/mcp) connected to your agent harness. No local credentials are stored by this extension. The skill and agent ship with the agent-seo plugin; extensions/posthog/install.sh registers the MCP server and, on a manual install, also copies both."
 ---
 
 # seo-posthog
@@ -19,7 +19,7 @@ extension ships no script and stores no token.
 - The skill and the `seo-posthog` agent ship with the agent-seo plugin. Run
   `extensions/posthog/install.sh` (or `install.ps1`) to register the MCP
   server; on a manual install it also copies the skill and agent.
-- The PostHog MCP server connected and authenticated (`/mcp` in Claude Code).
+- The PostHog MCP server connected and authenticated (for example `/mcp` in Claude Code or `codex mcp login posthog`).
 - The site sends `$pageview` events to PostHog (web snippet or SDK).
 
 ## Routing
@@ -46,7 +46,7 @@ through the MCP `exec` tool (`call execute-sql`). Options: days (default 28) and
 
 ## Cross-skill delegation
 
-During `/seo audit`, the orchestrator spawns the `seo-posthog` agent when
+During an `seo audit`, the orchestrator spawns the `seo-posthog` agent when
 the PostHog MCP `exec` tool is available: `mcp__posthog__exec` when the server
 is registered in lowercase, as this extension's installer does, or
 `mcp__PostHog__exec` otherwise. Either spelling counts. It can run alongside

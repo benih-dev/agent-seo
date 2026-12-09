@@ -4,11 +4,10 @@
 # Stores the Bing Webmaster Tools API key + IndexNow host key in
 # ~/.config/agent-seo/bing-webmaster.json (0600, atomic) for the seo-bing
 # skill, which wraps scripts/bing_webmaster.py and scripts/indexnow_submit.py.
-# Credentials are kept out of ~/.claude/settings.json.
+# Credentials are kept out of harness settings files.
 #
-# Plugin installs already ship the skill (skills/seo-bing), so only the keys
-# are stored. Manual installs (~/.agents/skills/seo) also get the skill copied
-# with its launcher path rewritten, because they have no ${CLAUDE_PLUGIN_ROOT}.
+# Copies the skill into the selected harness skills root (default ~/.agents/skills,
+# --harness claude|cursor|...) with its launcher path rewritten to that root.
 #
 # Microsoft Copilot citations are fed by the Bing index, making this the
 # canonical extension for "AI search visibility outside Google".
@@ -27,6 +26,7 @@ main() {
     EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
     HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
     [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || { echo "✗ agent-seo is not installed (scripts/agent_harness.py not found). Run ./install.sh first."; exit 1; }
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
     SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
     SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
@@ -42,37 +42,10 @@ main() {
 
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 
-    # Support both manual (~/.agents/skills/seo) and marketplace
-    # (plugin install -> ${CLAUDE_PLUGIN_ROOT}, or ~/.claude/plugins/cache/.../skills/seo)
-    # installations. A plugin install never populates ~/.agents/skills/seo, so that
-    # check alone would always abort; check the plugin locations too before failing.
-    INSTALL_MODE=""
-    PLUGIN_ROOT=""
-    if [ -d "${SKILL_DIR}/seo" ]; then
-        INSTALL_MODE="manual"
-    elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "$HOME/.agents/skills/seo" ]; then
-        INSTALL_MODE="plugin"; PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"
-    else
-        _OWN_ROOT="$(cd "${SOURCE_DIR}/../.." >/dev/null 2>&1 && pwd || true)"
-        if [ -n "${_OWN_ROOT}" ] && [ -d "${_OWN_ROOT}/skills/seo" ] && [ -f "${_OWN_ROOT}/.claude-plugin/plugin.json" ]; then
-            INSTALL_MODE="plugin"; PLUGIN_ROOT="${_OWN_ROOT}"
-        else
-            _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/"*/agent-seo/*/skills/seo 2>/dev/null | tail -n1 || true)
-            if [ -n "${_GLOB_MATCH}" ] && [ -d "${_GLOB_MATCH}" ]; then
-                INSTALL_MODE="plugin"; PLUGIN_ROOT="$(cd "${_GLOB_MATCH}/../.." >/dev/null 2>&1 && pwd)"
-            fi
-        fi
-    fi
-    if [ -z "${INSTALL_MODE}" ]; then
-        echo "✗ agent-seo base not installed (no plugin install and no ~/.agents/skills/seo)."
+    if [ ! -d "${SKILL_DIR}/seo" ]; then
+        echo "✗ agent-seo is not installed in ${SKILL_DIR}."
+        echo "  Run ./install.sh --harness ${HARNESS} from the repository root, then rerun this installer."
         exit 1
-    fi
-    if [ "${INSTALL_MODE}" = "plugin" ]; then
-        echo "✓ agent-seo plugin detected: storing keys only."
-        if [ ! -f "${PLUGIN_ROOT}/skills/seo-bing/SKILL.md" ]; then
-            echo "! This plugin version does not ship the seo-bing skill yet."
-            echo "  Update the agent-seo plugin, then /seo bing will load."
-        fi
     fi
 
     read -rsp "Bing Webmaster Tools API key (https://www.bing.com/webmasters/api): " BING_KEY
@@ -84,19 +57,15 @@ main() {
         echo "✗ Provide at least one of: Bing API key, IndexNow key."; exit 1;
     }
 
-    if [ "${INSTALL_MODE}" = "manual" ]; then
-        # Same rewrite the main installer applies: a copied personal skill has
-        # no ${CLAUDE_PLUGIN_ROOT}, so the launcher token becomes the absolute
-        # manual-install path. In a basic regular expression "$" is literal
-        # unless it ends the expression, so the token needs no escaping.
-        mkdir -p "${SKILL_DIR}/seo-bing"
-        sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
-            "${SOURCE_DIR}/skills/seo-bing/SKILL.md" > "${SKILL_DIR}/seo-bing/SKILL.md"
-        echo "✓ Installed skill: ${SKILL_DIR}/seo-bing/SKILL.md"
-    fi
+    # Same rewrite the main installer applies: instructions name the canonical
+    # $HOME/.agents/skills/ root, which becomes the absolute skills root here.
+    mkdir -p "${SKILL_DIR}/seo-bing"
+    sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
+        "${SOURCE_DIR}/skills/seo-bing/SKILL.md" > "${SKILL_DIR}/seo-bing/SKILL.md"
+    echo "✓ Installed skill: ${SKILL_DIR}/seo-bing/SKILL.md"
 
     # Credentials go to ~/.config/agent-seo/bing-webmaster.json (0600, atomic)
-    # rather than ~/.claude/settings.json. Env vars BING_WEBMASTER_API_KEY,
+    # rather than a harness settings file. Env vars BING_WEBMASTER_API_KEY,
     # INDEXNOW_KEY, and INDEXNOW_KEY_LOCATION still take precedence when set.
     mkdir -p "$(dirname "${CONFIG_JSON}")"
 
@@ -139,6 +108,6 @@ PY
     echo
     echo "Done. Credentials are stored in ${CONFIG_JSON} (env vars override the file)."
     echo "Verify that your IndexNow key is published:"
-    echo "  /seo bing verify-indexnow --host example.com"
+    echo "  ask your agent: seo bing verify-indexnow --host example.com"
 }
 main "$@"

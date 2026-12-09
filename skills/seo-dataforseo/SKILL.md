@@ -7,14 +7,14 @@ description: >
   mention tracking), and domain analytics. Requires DataForSEO extension
   installed. Use when user says "dataforseo", "live SERP", "keyword volume",
   "backlink data", "AI visibility check", or "real search data".
-user-invocable: true
-argument-hint: "[command] [query]"
 license: MIT
 compatibility: "Requires DataForSEO MCP server"
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[command] [query]"
 ---
 
 # DataForSEO: Live SEO Data (Extension)
@@ -56,8 +56,8 @@ DataForSEO charges per API call. Be efficient:
 - If `"status": "blocked"` → inform the user that the daily budget limit would be exceeded; do NOT proceed
 
 **After each API call completes:**
-- On Claude Code plugin installs, the `PostToolUse` hook (`hooks/pretool-guard.py`) automatically logs estimated spend to `dataforseo-ledger.json` (do NOT run `dataforseo_costs.py log` manually or spend will be double-counted).
-- On manual installs or non-Claude-Code harnesses without `hooks/hooks.json`, log the cost manually:
+- Where the optional Claude Code guard hooks are installed, the `PostToolUse` hook (`hooks/pretool-guard.py`) automatically logs estimated spend to `dataforseo-ledger.json` (do NOT run `dataforseo_costs.py log` manually or spend will be double-counted).
+- In every other harness (Codex, Devin, Cursor, Gemini CLI, ...), log the cost manually:
 ```
 "$HOME/.agents/skills/seo/scripts/agent-seo" run dataforseo_costs.py log <endpoint> <actual_cost>
 ```

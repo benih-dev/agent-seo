@@ -13,9 +13,7 @@ def test_unix_installer_delegates_to_runtime_without_global_pip() -> None:
     assert '"${SKILL_DIR}/scripts/agent-seo" setup' in text
     assert "pip install --user" not in text
     assert "python3 -m venv" not in text
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo" run' in text
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo" setup' in text
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo" doctor' in text
+    assert 'sed -e "s#\\$HOME/.agents/skills/#${skills_root_esc}#g"' in text
     assert '"${runtime_status}" -ne 0 ] && [ "${runtime_status}" -ne 10' in text
     assert 'find "${HOME}/.agents/skills"' not in text
 

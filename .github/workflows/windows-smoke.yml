@@ -129,7 +129,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           ./install.ps1
-          $skillRoot = Join-Path $env:USERPROFILE ".claude\skills\seo"
+          $skillRoot = Join-Path $env:USERPROFILE ".agents\skills\seo"
           $required = @(
             "SKILL.md",
             "requirements.txt",
@@ -148,7 +148,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $skillRoot = Join-Path $env:USERPROFILE ".claude\skills\seo"
+          $skillRoot = Join-Path $env:USERPROFILE ".agents\skills\seo"
           $runtime = Join-Path $skillRoot "scripts\runtime.py"
           # Run the runtime with the interpreter the installer chose, read from
           # the venv it built. 'py -3' may be a different, unsupported Python.
@@ -174,18 +174,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "${USERPROFILE}/.claude/skills/seo/scripts/agent-seo" doctor --json >/dev/null
+          "${USERPROFILE}/.agents/skills/seo/scripts/agent-seo" doctor --json >/dev/null
 
       - name: Uninstall manual package
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $skills = Join-Path $env:USERPROFILE ".claude\skills"
-          $agents = Join-Path $env:USERPROFILE ".claude\agents"
+          $skills = Join-Path $env:USERPROFILE ".agents\skills"
+          $agents = Join-Path $skills "seo\agents"
           $expectedSkillDirs = @(Get-ChildItem -Path $skills -Directory -Filter "seo" -ErrorAction SilentlyContinue).Count + @(Get-ChildItem -Path $skills -Directory -Filter "seo-*" -ErrorAction SilentlyContinue).Count
-          $expectedAgentFiles = @(Get-ChildItem -Path $agents -File -Filter "seo-*.md" -ErrorAction SilentlyContinue).Count
           $uninstallOutput = & ./uninstall.ps1 6>&1 | Out-String
-          $expectedSummary = "agent-seo uninstalled ($expectedSkillDirs skill dirs, $expectedAgentFiles agent files)"
+          $expectedSummary = "Agent SEO uninstalled ($expectedSkillDirs entries)"
           if ($uninstallOutput -notmatch [regex]::Escape($expectedSummary)) {
             throw "Uninstaller summary did not report all removed entries. Output: $uninstallOutput"
           }
@@ -197,17 +196,15 @@ jobs:
             throw "SEO agent files remain"
           }
 
-          # A partial install can contain sub-skills and agents without the
+          # A partial install can contain sub-skills without the
           # orchestrator. Its removal count must still be accurate.
           New-Item -ItemType Directory -Force -Path (Join-Path $skills "seo-local"), (Join-Path $skills "seo-maps") | Out-Null
-          New-Item -ItemType File -Force -Path (Join-Path $agents "seo-local.md"), (Join-Path $agents "seo-maps.md") | Out-Null
           $partialOutput = & ./uninstall.ps1 6>&1 | Out-String
-          $partialSummary = "agent-seo uninstalled (2 skill dirs, 2 agent files)"
+          $partialSummary = "Agent SEO uninstalled (2 entries)"
           if ($partialOutput -notmatch [regex]::Escape($partialSummary)) {
             throw "Partial-install summary was incorrect. Output: $partialOutput"
           }
           if (Test-Path (Join-Path $skills "seo-local")) { throw "Partial sub-skill remains" }
-          if (Test-Path (Join-Path $agents "seo-local.md")) { throw "Partial agent remains" }
 
           $emptyOutput = & ./uninstall.ps1 6>&1 | Out-String
           if ($emptyOutput -notmatch [regex]::Escape("Nothing to remove")) {
@@ -296,7 +293,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           ./install.ps1
-          $skillRoot = Join-Path $env:USERPROFILE ".claude\skills\seo"
+          $skillRoot = Join-Path $env:USERPROFILE ".agents\skills\seo"
           $required = @(
             "SKILL.md",
             "requirements.txt",
@@ -315,7 +312,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $skillRoot = Join-Path $env:USERPROFILE ".claude\skills\seo"
+          $skillRoot = Join-Path $env:USERPROFILE ".agents\skills\seo"
           $runtime = Join-Path $skillRoot "scripts\runtime.py"
           # Run the runtime with the interpreter the installer chose, read from
           # the venv it built. 'py -3' may be a different, unsupported Python.
@@ -341,18 +338,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "${USERPROFILE}/.claude/skills/seo/scripts/agent-seo" doctor --json >/dev/null
+          "${USERPROFILE}/.agents/skills/seo/scripts/agent-seo" doctor --json >/dev/null
 
       - name: Uninstall manual package
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $skills = Join-Path $env:USERPROFILE ".claude\skills"
-          $agents = Join-Path $env:USERPROFILE ".claude\agents"
+          $skills = Join-Path $env:USERPROFILE ".agents\skills"
+          $agents = Join-Path $skills "seo\agents"
           $expectedSkillDirs = @(Get-ChildItem -Path $skills -Directory -Filter "seo" -ErrorAction SilentlyContinue).Count + @(Get-ChildItem -Path $skills -Directory -Filter "seo-*" -ErrorAction SilentlyContinue).Count
-          $expectedAgentFiles = @(Get-ChildItem -Path $agents -File -Filter "seo-*.md" -ErrorAction SilentlyContinue).Count
           $uninstallOutput = & ./uninstall.ps1 6>&1 | Out-String
-          $expectedSummary = "agent-seo uninstalled ($expectedSkillDirs skill dirs, $expectedAgentFiles agent files)"
+          $expectedSummary = "Agent SEO uninstalled ($expectedSkillDirs entries)"
           if ($uninstallOutput -notmatch [regex]::Escape($expectedSummary)) {
             throw "Uninstaller summary did not report all removed entries. Output: $uninstallOutput"
           }
@@ -364,17 +360,15 @@ jobs:
             throw "SEO agent files remain"
           }
 
-          # A partial install can contain sub-skills and agents without the
+          # A partial install can contain sub-skills without the
           # orchestrator. Its removal count must still be accurate.
           New-Item -ItemType Directory -Force -Path (Join-Path $skills "seo-local"), (Join-Path $skills "seo-maps") | Out-Null
-          New-Item -ItemType File -Force -Path (Join-Path $agents "seo-local.md"), (Join-Path $agents "seo-maps.md") | Out-Null
           $partialOutput = & ./uninstall.ps1 6>&1 | Out-String
-          $partialSummary = "agent-seo uninstalled (2 skill dirs, 2 agent files)"
+          $partialSummary = "Agent SEO uninstalled (2 entries)"
           if ($partialOutput -notmatch [regex]::Escape($partialSummary)) {
             throw "Partial-install summary was incorrect. Output: $partialOutput"
           }
           if (Test-Path (Join-Path $skills "seo-local")) { throw "Partial sub-skill remains" }
-          if (Test-Path (Join-Path $agents "seo-local.md")) { throw "Partial agent remains" }
 
           $emptyOutput = & ./uninstall.ps1 6>&1 | Out-String
           if ($emptyOutput -notmatch [regex]::Escape("Nothing to remove")) {

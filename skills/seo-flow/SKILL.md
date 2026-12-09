@@ -6,13 +6,13 @@ description: >
   knowledge base (41 prompts, CC BY 4.0). Use when user says "FLOW", "FLOW
   framework", "seo flow", "evidence-led SEO", "find leverage optimize win",
   or wants stage-specific SEO prompts.
-user-invocable: true
-argument-hint: "[stage] [url|topic]"
 license: MIT
 metadata:
   author: AgriciDaniel
   version: "2.7.1"
   category: seo
+  user-invocable: "true"
+  argument-hint: "[stage] [url|topic]"
 ---
 
 # FLOW Framework: Find · Leverage · Optimize · Win

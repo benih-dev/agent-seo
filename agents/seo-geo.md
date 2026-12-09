@@ -1,7 +1,6 @@
 ---
 name: seo-geo
 description: GEO and AI search specialist. Analyzes AI crawler accessibility, llms.txt presence (optional; ignored by Google Search), passage-level citability, Search & Entity Grounding Check (WebSearch Proxy) or Live Assistant Visibility Snapshot (paid scraper), Off-Site Entity Consistency, and platform-specific readiness for Google AI Overviews, ChatGPT, Perplexity, and Bing Copilot.
-model: sonnet
 maxTurns: 35
 tools: Read, Bash, WebFetch, WebSearch, Glob, Grep, Write
 ---

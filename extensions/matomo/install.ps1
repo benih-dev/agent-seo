@@ -1,4 +1,23 @@
+param([string]$Harness = '')
 $ErrorActionPreference = "Stop"
+# Harness locations. Keep in step with scripts/agent_harness.py.
+$Harness = if ($Harness) { $Harness } elseif ($env:AGENT_SEO_HARNESS) { $env:AGENT_SEO_HARNESS } else { 'agents' }
+$Harness = $Harness.Trim().ToLower()
+if ($Harness -eq 'claude-code') { $Harness = 'claude' }
+if (@('agents','devin','generic','opencode','codex','gemini','claude','cursor') -notcontains $Harness) {
+    throw "Unknown harness: $Harness (use agents, codex, devin, gemini, opencode, claude, cursor)"
+}
+$SkillsRoot = if ($env:AGENT_SEO_SKILLS_DIR) { $env:AGENT_SEO_SKILLS_DIR } elseif ($Harness -eq 'claude') { Join-Path $HOME '.claude/skills' } elseif ($Harness -eq 'cursor') { Join-Path $HOME '.cursor/skills' } else { Join-Path $HOME '.agents/skills' }
+$SkillsRootFwd = ($SkillsRoot -replace '\\', '/').TrimEnd('/') + '/'
+$ProfileRoot = if ($env:AGENT_SEO_PROFILE_DIR) { $env:AGENT_SEO_PROFILE_DIR } else { Join-Path $HOME '.config/agent-seo' }
+$McpConfigPath = switch ($Harness) {
+    'claude' { Join-Path $HOME '.claude.json' }
+    'cursor' { Join-Path $HOME '.cursor/mcp.json' }
+    'gemini' { Join-Path $HOME '.gemini/settings.json' }
+    default  { Join-Path $ProfileRoot 'mcp.json' }
+}
+$HarnessPy = Join-Path $PSScriptRoot '../../scripts/agent_harness.py'
+if (-not (Test-Path $HarnessPy)) { $HarnessPy = Join-Path $SkillsRoot 'seo/scripts/agent_harness.py' }
 function Resolve-Python {
     $candidates = @()
     if ($env:AGENT_SEO_PYTHON) { $candidates += @{ Exe = $env:AGENT_SEO_PYTHON; Args = @() } }
@@ -20,8 +39,8 @@ function Resolve-Python {
     throw "Python 3 required (tried AGENT_SEO_PYTHON, py -3, python3, python)."
 }
 $PyCmd = Resolve-Python
-$SkillDir = Join-Path $HOME ".claude/skills"
-$AgentsDir = Join-Path $HOME ".claude/agents"
+$SkillDir = $SkillsRoot
+$AgentsDir = Join-Path $SkillsRoot "seo/agents"
 if (-not (Test-Path (Join-Path $SkillDir "seo"))) { throw "agent-seo not installed" }
 $MatomoUrl  = Read-Host "Matomo instance URL (e.g. https://analytics.example.com)"
 if (-not $MatomoUrl) { throw "Matomo URL required" }
@@ -52,16 +71,16 @@ if (Test-Path $MatomoAuth) {
 $SkillTarget = Join-Path $SkillDir "seo-matomo"
 New-Item -ItemType Directory -Path $SkillTarget -Force | Out-Null
 $skillRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "skills/seo-matomo/SKILL.md"))
-$skillRewritten = $skillRaw.Replace('"$HOME/.agents/skills/seo/scripts/agent-seo"', '"$HOME/.agents/skills/seo/scripts/agent-seo"')
+$skillRewritten = $skillRaw.Replace('$HOME/.agents/skills/', $SkillsRootFwd)
 [System.IO.File]::WriteAllText((Join-Path $SkillTarget "SKILL.md"), $skillRewritten, (New-Object System.Text.UTF8Encoding $false))
 $AgentTarget = Join-Path $AgentsDir "seo-matomo.md"
 New-Item -ItemType Directory -Path $AgentsDir -Force | Out-Null
 $agentRaw = [System.IO.File]::ReadAllText((Join-Path $SourceDir "agents/seo-matomo.md"))
-$agentRewritten = $agentRaw.Replace('"$HOME/.agents/skills/seo/scripts/agent-seo"', '"$HOME/.agents/skills/seo/scripts/agent-seo"')
+$agentRewritten = $agentRaw.Replace('$HOME/.agents/skills/', $SkillsRootFwd)
 [System.IO.File]::WriteAllText($AgentTarget, $agentRewritten, (New-Object System.Text.UTF8Encoding $false))
 # Credentials go to matomo.json (0600 on POSIX, an icacls-restricted ACL on
 # Windows, written atomically via os.replace) in ~/.config/agent-seo/, or in
-# $env:AGENT_SEO_PROFILE_DIR when it is set, not into ~/.claude/settings.json:
+# $env:AGENT_SEO_PROFILE_DIR when it is set, not into a harness settings file:
 # settings.json is a general-purpose config file that tooling reads, prints,
 # and syncs, and an API token has no business in it. matomo_auth.py still
 # falls back to the MATOMO_* environment variables.

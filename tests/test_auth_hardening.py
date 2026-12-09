@@ -16,7 +16,6 @@ import importlib.util
 import io
 import json
 import os
-import re
 import stat
 import subprocess
 import sys
@@ -452,34 +451,14 @@ def test_crux_history_accepts_api_key_stdin_and_warns_on_argv(monkeypatch, capsy
 # ---------------------------------------------------------------------------
 
 
-def test_dataforseo_uninstall_ps1_uses_sys_argv_and_atomic_replace(tmp_path):
+def test_dataforseo_uninstall_ps1_rewrites_the_mcp_config_atomically():
     text = (ROOT / "extensions/dataforseo/uninstall.ps1").read_text(encoding="utf-8")
     assert "r'$settingsFile'" not in text
-    assert "settings_path = sys.argv[1]" in text
-    assert "tempfile.mkstemp" in text
-    assert "os.replace(tmp, settings_path)" in text
-    assert "os.unlink(tmp)" in text
-
-    # Extract and execute the embedded single-quoted Python script
-    match = re.search(r"@'\n(.*?)\n'@", text, re.DOTALL)
-    assert match, "expected single-quoted PowerShell here-string in uninstall.ps1"
-    script = tmp_path / "uninstall_writer.py"
-    script.write_text(match.group(1), encoding="utf-8")
-
-    # Even a path with quotes/spaces must work cleanly via sys.argv[1]
-    settings = tmp_path / "weird 'quote' claude.json"
-    settings.write_text(json.dumps({
-        "keep": True,
-        "mcpServers": {"dataforseo": {"command": "npx"}, "other": {"command": "node"}},
-    }))
-    res = subprocess.run(
-        [sys.executable, str(script), str(settings)],
-        capture_output=True,
-        text=True,
-    )
-    assert res.returncode == 0, res.stderr
-    updated = json.loads(settings.read_text(encoding="utf-8"))
-    assert updated == {"keep": True, "mcpServers": {"other": {"command": "node"}}}
+    assert "ConvertFrom-Json" in text
+    assert "PSObject.Properties.Remove('dataforseo')" in text
+    assert "Move-Item -Path $TempConfigFile -Destination $McpConfigFile -Force" in text
+    assert "UTF8Encoding $false" in text
+    assert "mcp-remove --harness codex --name dataforseo" in text
 
 
 @pytest.mark.parametrize(
@@ -548,86 +527,37 @@ def test_runtime_resolves_profound_and_seranking_in_plugin_and_manual_layouts(
         ("seranking", "seo-seranking", "seranking_auth.py", "seranking.json", "SERANKING_API_KEY"),
     ],
 )
+@pytest.mark.parametrize("harness", [None, "claude"])
 @pytest.mark.skipif(os.name != "posix", reason="bash installer execution test requires POSIX")
-def test_profound_and_seranking_install_sh_support_plugin_and_manual_modes(
-    tmp_path: Path, ext: str, skill_dir: str, auth_script: str, cfg_file: str, env_key: str
+def test_profound_and_seranking_install_sh_target_the_selected_harness_root(
+    tmp_path: Path, ext: str, skill_dir: str, auth_script: str, cfg_file: str, env_key: str,
+    harness: str | None,
 ) -> None:
     installer = ROOT / "extensions" / ext / "install.sh"
+    home = tmp_path / f"home_{ext}"
+    root = home / (".claude" if harness == "claude" else ".agents") / "skills"
+    (root / "seo").mkdir(parents=True)
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    for var in ("AGENT_SEO_PROFILE_DIR", "AGENT_SEO_SKILLS_DIR", "AGENT_SEO_HARNESS"):
+        env.pop(var, None)
+    args = ["bash", str(installer)] + (["--harness", harness] if harness else [])
 
-    # 1. Plugin mode: NO ~/.agents/skills/seo; must NOT hard-fail, stores key 0600,
-    #    and installs personal skill rewritten to the detected plugin root because
-    #    neither seo-profound nor seo-seranking is mirrored into top-level skills/.
-    #    v2.7.1: the installed plugin (newest cache version, compared numerically)
-    #    wins over the checkout the installer runs from. The old assertion expected
-    #    the checkout path, which gave plugin users a skill pointing at a clone
-    #    with no runtime.
-    plugin_home = tmp_path / f"plugin_home_{ext}"
-    plugin_home.mkdir()
-    cache = plugin_home / ".claude" / "plugins" / "cache" / "some-marketplace" / "agent-seo"
-    for version in ("2.9.0", "2.10.0"):
-        (cache / version / "skills" / "seo").mkdir(parents=True)
-    env_plugin = os.environ.copy()
-    env_plugin["HOME"] = str(plugin_home)
-    env_plugin.pop("AGENT_SEO_PROFILE_DIR", None)
-    env_plugin.pop("CLAUDE_PLUGIN_ROOT", None)
+    res = subprocess.run(args, input=f"test-{ext}-key\n", text=True,
+                         capture_output=True, env=env, timeout=30)
+    assert res.returncode == 0, res.stdout + res.stderr
 
-    res_plugin = subprocess.run(
-        ["bash", str(installer)],
-        input=f"test-{ext}-plugin-key\n",
-        text=True,
-        capture_output=True,
-        env=env_plugin,
-        timeout=30,
-    )
-    assert res_plugin.returncode == 0, res_plugin.stdout + res_plugin.stderr
-    cfg_plugin = plugin_home / ".config" / "agent-seo" / cfg_file
-    assert cfg_plugin.is_file()
-    assert stat.S_IMODE(cfg_plugin.stat().st_mode) == 0o600
-    assert json.loads(cfg_plugin.read_text(encoding="utf-8"))[env_key] == f"test-{ext}-plugin-key"
-    plugin_skill = plugin_home / ".claude" / "skills" / skill_dir / "SKILL.md"
-    assert plugin_skill.is_file()
-    plugin_skill_text = plugin_skill.read_text(encoding="utf-8")
-    assert "${CLAUDE_PLUGIN_ROOT}" not in plugin_skill_text
-    assert f'"{cache / "2.10.0"}/scripts/agent-seo"' in plugin_skill_text
-    assert str(ROOT) not in plugin_skill_text
-    plugin_scripts = plugin_home / ".claude" / "skills" / skill_dir / "scripts"
-    assert (plugin_scripts / auth_script).is_file()
-    assert (plugin_scripts / auth_script.replace("_auth.py", "_api.py")).is_file()
+    skill_text = (root / skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    assert "CLAUDE_PLUGIN_ROOT" not in skill_text
+    assert f'"{root}/seo/scripts/agent-seo"' in skill_text
+    for scripts in (root / skill_dir / "scripts", root / "seo" / "extensions" / ext / "scripts"):
+        assert (scripts / auth_script).is_file()
+        assert (scripts / auth_script.replace("_auth.py", "_api.py")).is_file()
 
-    # 2. Manual mode: ~/.agents/skills/seo exists; rewrites ${CLAUDE_PLUGIN_ROOT} and copies auth script.
-    manual_home = tmp_path / f"manual_home_{ext}"
-    (manual_home / ".claude" / "skills" / "seo").mkdir(parents=True)
-    env_manual = os.environ.copy()
-    env_manual["HOME"] = str(manual_home)
-    env_manual.pop("AGENT_SEO_PROFILE_DIR", None)
-    env_manual.pop("CLAUDE_PLUGIN_ROOT", None)
-
-    res_manual = subprocess.run(
-        ["bash", str(installer)],
-        input=f"test-{ext}-manual-key\n",
-        text=True,
-        capture_output=True,
-        env=env_manual,
-        timeout=30,
-    )
-    assert res_manual.returncode == 0, res_manual.stdout + res_manual.stderr
-
-    installed_skill = manual_home / ".claude" / "skills" / skill_dir / "SKILL.md"
-    assert installed_skill.is_file()
-    skill_text = installed_skill.read_text(encoding="utf-8")
-    assert "${CLAUDE_PLUGIN_ROOT}" not in skill_text
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo"' in skill_text
-
-    manual_auth = manual_home / ".claude" / "skills" / skill_dir / "scripts" / auth_script
-    ext_auth = manual_home / ".claude" / "skills" / "seo" / "extensions" / ext / "scripts" / auth_script
-    assert manual_auth.is_file()
-    assert ext_auth.is_file()
-    assert manual_auth.with_name(auth_script.replace("_auth.py", "_api.py")).is_file()
-    assert ext_auth.with_name(auth_script.replace("_auth.py", "_api.py")).is_file()
-
-    cfg_manual = manual_home / ".config" / "agent-seo" / cfg_file
-    assert cfg_manual.is_file()
-    assert json.loads(cfg_manual.read_text(encoding="utf-8"))[env_key] == f"test-{ext}-manual-key"
+    cfg = home / ".config" / "agent-seo" / cfg_file
+    assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
+    assert json.loads(cfg.read_text(encoding="utf-8"))[env_key] == f"test-{ext}-key"
+    assert not (home / ".claude" / "settings.json").exists()
 
 
 @pytest.mark.parametrize(
@@ -637,16 +567,15 @@ def test_profound_and_seranking_install_sh_support_plugin_and_manual_modes(
         ("seranking", "seo-seranking", "seranking_auth.py"),
     ],
 )
-def test_profound_and_seranking_install_ps1_support_plugin_rewrite_and_auth_copy(
+def test_profound_and_seranking_install_ps1_target_the_selected_harness_root(
     ext: str, skill_dir: str, auth_script: str
 ) -> None:
     text = (ROOT / "extensions" / ext / "install.ps1").read_text(encoding="utf-8")
-    assert '$InstallMode = "plugin"' in text
-    assert '$InstallMode = "manual"' in text
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo"' in text
-    assert '"$HOME/.agents/skills/seo/scripts/agent-seo"' in text
-    assert "$PluginLauncher" in text
-    assert '"/scripts/agent-seo"' in text
+    assert "param([string]$Harness" in text
+    assert "Join-Path $HOME '.claude/skills'" in text
+    assert "Join-Path $HOME '.agents/skills'" in text
+    assert "$Doc.Replace('$HOME/.agents/skills/', $SkillsRootFwd)" in text
+    assert "plugins" not in text
     assert f"scripts/{auth_script}" in text
     assert f"seo/extensions/{ext}/scripts" in text
     assert skill_dir in text
@@ -668,12 +597,12 @@ def test_profound_and_seranking_install_ps1_support_plugin_rewrite_and_auth_copy
     ],
 )
 @pytest.mark.skipif(os.name != "posix", reason="bash uninstaller execution test requires POSIX")
-def test_extension_uninstall_sh_removes_config_json_and_legacy_settings(
+def test_extension_uninstall_sh_removes_config_json_and_keeps_harness_settings(
     tmp_path: Path, ext: str, skill_dir: str, cfg_file: str, legacy_keys: tuple[str, ...]
 ) -> None:
     uninstaller = ROOT / "extensions" / ext / "uninstall.sh"
     fake_home = tmp_path / f"uninstall_home_{ext}"
-    skill_path = fake_home / ".claude" / "skills" / skill_dir
+    skill_path = fake_home / ".agents" / "skills" / skill_dir
     skill_path.mkdir(parents=True)
     (skill_path / "SKILL.md").write_text("# skill\n", encoding="utf-8")
 
@@ -683,6 +612,7 @@ def test_extension_uninstall_sh_removes_config_json_and_legacy_settings(
     cfg_path.write_text(json.dumps({legacy_keys[0]: "secret"}), encoding="utf-8")
 
     settings_path = fake_home / ".claude" / "settings.json"
+    settings_path.parent.mkdir(parents=True)
     env_map = {k: "legacy-secret" for k in legacy_keys}
     env_map["UNRELATED_KEY"] = "keep-me"
     settings_path.write_text(json.dumps({"env": env_map}), encoding="utf-8")
@@ -695,10 +625,8 @@ def test_extension_uninstall_sh_removes_config_json_and_legacy_settings(
     assert res.returncode == 0, res.stdout + res.stderr
     assert not skill_path.exists()
     assert not cfg_path.exists()
-    updated_settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    for k in legacy_keys:
-        assert k not in updated_settings.get("env", {})
-    assert updated_settings["env"]["UNRELATED_KEY"] == "keep-me"
+    # Harness settings files are not ours: the uninstaller leaves them alone.
+    assert json.loads(settings_path.read_text(encoding="utf-8")) == {"env": env_map}
 
     # Also verify AGENT_SEO_PROFILE_DIR override is respected
     custom_dir = tmp_path / f"custom_profile_{ext}"
