@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Claude SEO: Profound (LLM citation tracker) extension installer.
+# Agent SEO: Profound (LLM citation tracker) extension installer.
 #
-# Stores the Profound API key in ~/.config/claude-seo/profound.json
+# Stores the Profound API key in ~/.config/agent-seo/profound.json
 # (0600, atomic) rather than ~/.claude/settings.json.
 #
-# Plugin installs copy the personal skill wrapper into ~/.claude/skills/seo-profound
+# Plugin installs copy the personal skill wrapper into ~/.agents/skills/seo-profound
 # (rewriting the launcher to the detected plugin root) when top-level skills/seo-profound
-# is not bundled in the plugin. Manual installs (~/.claude/skills/seo) copy the skill
+# is not bundled in the plugin. Manual installs (~/.agents/skills/seo) copy the skill
 # with its launcher path rewritten and install scripts/profound_auth.py and profound_api.py.
 # A legacy env.PROFOUND_API_KEY entry in ~/.claude/settings.json is removed once
 # the new credential file is written.
@@ -17,27 +17,42 @@
 set -euo pipefail
 
 main() {
-    SKILL_DIR="${HOME}/.claude/skills"
-    CONFIG_DIR="${CLAUDE_SEO_PROFILE_DIR:-${HOME}/.config/claude-seo}"
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    # Harness locations (skills root, MCP config) come from one shared module.
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
+    SKILL_DIR="${SKILLS_ROOT}"
+    CONFIG_DIR="${AGENT_SEO_PROFILE_DIR:-${HOME}/.config/agent-seo}"
     CONFIG_JSON="${CONFIG_DIR}/profound.json"
 
     echo "════════════════════════════════════════"
-    echo "║   Claude SEO: Profound extension     ║"
+    echo "║   Agent SEO: Profound extension     ║"
     echo "════════════════════════════════════════"
 
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
 
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 
-    # Support both manual (~/.claude/skills/seo) and marketplace
+    # Support both manual (~/.agents/skills/seo) and marketplace
     # (plugin install -> ${CLAUDE_PLUGIN_ROOT}, or ~/.claude/plugins/cache/.../skills/seo)
-    # installations. A plugin install never populates ~/.claude/skills/seo, so that
+    # installations. A plugin install never populates ~/.agents/skills/seo, so that
     # check alone would always abort; check the plugin locations too before failing.
     INSTALL_MODE=""
     PLUGIN_ROOT=""
     if [ -d "${SKILL_DIR}/seo" ]; then
         INSTALL_MODE="manual"
-    elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "${CLAUDE_PLUGIN_ROOT}/skills/seo" ]; then
+    elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "$HOME/.agents/skills/seo" ]; then
         INSTALL_MODE="plugin"; PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"
     else
         # An installed plugin wins over this checkout: a clone made only to run
@@ -52,7 +67,7 @@ def version_key(root):
 
 roots = [
     os.path.dirname(os.path.dirname(path))
-    for path in glob.glob(os.path.join(glob.escape(sys.argv[1]), "*", "claude-seo", "*", "skills", "seo"))
+    for path in glob.glob(os.path.join(glob.escape(sys.argv[1]), "*", "agent-seo", "*", "skills", "seo"))
     if os.path.isdir(path)
 ]
 if roots:
@@ -69,15 +84,15 @@ PY
         fi
     fi
     if [ -z "${INSTALL_MODE}" ]; then
-        echo "✗ claude-seo base not installed (no plugin install, no ~/.claude/skills/seo, and this checkout has no runtime)."
-        echo "  Install the claude-seo plugin, or run ./install.sh from the repository root, then rerun this installer."
+        echo "✗ agent-seo base not installed (no plugin install, no ~/.agents/skills/seo, and this checkout has no runtime)."
+        echo "  Install the agent-seo plugin, or run ./install.sh from the repository root, then rerun this installer."
         exit 1
     fi
     if [ "${INSTALL_MODE}" = "plugin" ]; then
         if [ -f "${PLUGIN_ROOT}/skills/seo-profound/SKILL.md" ]; then
-            echo "✓ claude-seo plugin detected (bundled seo-profound skill): storing keys only."
+            echo "✓ agent-seo plugin detected (bundled seo-profound skill): storing keys only."
         else
-            echo "✓ claude-seo plugin detected: installing personal seo-profound skill and storing keys."
+            echo "✓ agent-seo plugin detected: installing personal seo-profound skill and storing keys."
         fi
     fi
 
@@ -92,7 +107,7 @@ PY
         # unless it ends the expression, so the token needs no escaping.
         mkdir -p "${SKILL_DIR}/seo-profound/scripts"
         mkdir -p "${SKILL_DIR}/seo/extensions/profound/scripts"
-        sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+        sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
             "${SOURCE_DIR}/skills/seo-profound/SKILL.md" > "${SKILL_DIR}/seo-profound/SKILL.md"
         cp "${SOURCE_DIR}/scripts/profound_auth.py" "${SKILL_DIR}/seo-profound/scripts/profound_auth.py"
         cp "${SOURCE_DIR}/scripts/profound_api.py" "${SKILL_DIR}/seo-profound/scripts/profound_api.py"
@@ -104,12 +119,12 @@ PY
         # seo-profound is not mirrored into top-level skills/, install a personal
         # skill copy with its launcher rewritten to the detected plugin root.
         mkdir -p "${SKILL_DIR}/seo-profound/scripts"
-        python3 - "${SOURCE_DIR}/skills/seo-profound/SKILL.md" "${SKILL_DIR}/seo-profound/SKILL.md" "${PLUGIN_ROOT}/scripts/claude-seo" <<'PY'
+        python3 - "${SOURCE_DIR}/skills/seo-profound/SKILL.md" "${SKILL_DIR}/seo-profound/SKILL.md" "${PLUGIN_ROOT}/scripts/agent-seo" <<'PY'
 import sys
 src, dst, launcher = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(src, "r", encoding="utf-8") as fh:
     text = fh.read()
-text = text.replace('"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"', f'"{launcher}"')
+text = text.replace('"$HOME/.agents/skills/seo/scripts/agent-seo"', f'"{launcher}"')
 with open(dst, "w", encoding="utf-8") as fh:
     fh.write(text)
 PY
@@ -118,14 +133,14 @@ PY
         echo "✓ Installed skill: ${SKILL_DIR}/seo-profound/SKILL.md"
     fi
 
-    # Credentials go to ~/.config/claude-seo/profound.json (0600, atomic),
+    # Credentials go to ~/.config/agent-seo/profound.json (0600, atomic),
     # never into ~/.claude/settings.json. PROFOUND_API_KEY env var still overrides.
     mkdir -p "$(dirname "${CONFIG_JSON}")"
-    CLAUDE_SEO_SECRET="${PROFOUND_KEY}" python3 - "${CONFIG_JSON}" <<'PY'
+    AGENT_SEO_SECRET="${PROFOUND_KEY}" python3 - "${CONFIG_JSON}" <<'PY'
 import json, os, sys, tempfile
 
 path = sys.argv[1]
-key = os.environ.get("CLAUDE_SEO_SECRET", "").strip()
+key = os.environ.get("AGENT_SEO_SECRET", "").strip()
 if not key:
     sys.exit("✗ No key provided.")
 data = {}

@@ -1,11 +1,11 @@
 # Public + private repo workflow
 
-> **Historical.** The private mirror `AI-Marketing-Hub/claude-seo` (`aimh`) is archived
+> **Historical.** The private mirror `AI-Marketing-Hub/agent-seo` (`aimh`) is archived
 > and read-only. Since v2.7.1 all development, tags and releases happen on the public
 > repository only; see "Repository Topology" in `CLAUDE.md`. The rest of this document
 > describes the retired two-remote flow and is kept as a record.
 
-claude-seo was mirrored across two GitHub remotes. This document was the
+agent-seo was mirrored across two GitHub remotes. This document was the
 canonical reference for how work flowed between them.
 
 Release evidence: [v2.2.5 final verification](FINAL-VERIFICATION-v2.2.5-2026-08-26.md).
@@ -20,7 +20,7 @@ Release evidence: [v2.2.5 final verification](FINAL-VERIFICATION-v2.2.5-2026-08-
         │                             │
         ▼                             ▼
   origin (public)              aimh (private)
-  AgriciDaniel/claude-seo      AI-Marketing-Hub/claude-seo
+  benih-dev/agent-seo      AI-Marketing-Hub/agent-seo
   - Release destination        - Daily development
   - main = released history    - main = reviewed private release history
   - Tags = release history     - v2 = active development
@@ -63,7 +63,7 @@ test gates. No need to touch the public remote for routine work.
 7. Create the GitHub release on the public repository only.
    ```bash
    gh release create v2.0.1 \
-     --repo AgriciDaniel/claude-seo \
+     --repo benih-dev/agent-seo \
      --notes-from-tag \
      --verify-tag
    ```
@@ -80,7 +80,7 @@ repository. Add the private remote once if it is absent:
 
 ```bash
 git remote get-url aimh >/dev/null 2>&1 || \
-  git remote add aimh https://github.com/AI-Marketing-Hub/claude-seo.git
+  git remote add aimh https://github.com/AI-Marketing-Hub/agent-seo.git
 ```
 
 ```bash
@@ -107,7 +107,7 @@ The repositories are intentionally not byte-identical:
 
 | File | `aimh` (private) | `origin` (public) |
 |---|---|---|
-| `.claude-plugin/marketplace.json` `name` | `ai-marketing-hub-claude-seo` | `agricidaniel-claude-seo` |
+| `.claude-plugin/marketplace.json` `name` | `ai-marketing-hub-agent-seo` | `agricidaniel-agent-seo` |
 | `.claude-plugin/marketplace.json` `owner.name` | `AI Marketing Hub` | `AgriciDaniel` |
 
 The private repository can also retain private-only `research/` reports, Pro
@@ -118,7 +118,7 @@ Never force-sync the repositories to make their SHAs or trees identical.
 ## seo-cockpit branch
 
 seo-cockpit is a separate plugin, so its files must not sit inside the
-claude-seo plugin folder (the whole repository, `source: "./"`). Claude
+agent-seo plugin folder (the whole repository, `source: "./"`). Claude
 Desktop skips a plugin whose folder contains another plugin's
 `.claude-plugin/plugin.json` (issue #344). The cockpit therefore lives on the
 `seo-cockpit` branch, under `plugins/seo-cockpit/`, and `main` carries no
@@ -128,7 +128,7 @@ Desktop skips a plugin whose folder contains another plugin's
   private commit, because the same commit is published on `origin`. It must
   never contain `research/` or other private-only files.
 - **Marketplace entry.** Both marketplaces install the cockpit with a
-  `git-subdir` source: `url` `https://github.com/AgriciDaniel/claude-seo.git`,
+  `git-subdir` source: `url` `https://github.com/benih-dev/agent-seo.git`,
   `path` `plugins/seo-cockpit`, `ref` `seo-cockpit` and a pinned 40-character
   `sha`. The `url` is the full HTTPS URL, not the `owner/repo` shorthand:
   Claude Code clones the shorthand over SSH, which fails without a GitHub SSH
@@ -139,7 +139,7 @@ Desktop skips a plugin whose folder contains another plugin's
   `claude plugin validate plugins/seo-cockpit --strict` and
   `claude plugin test plugins/seo-cockpit`, push the branch to `origin` (and
   `aimh`), then bump `sha` in `.claude-plugin/marketplace.json` on `main` in
-  the next claude-seo release. Users get the new cockpit only when that `sha`
+  the next agent-seo release. Users get the new cockpit only when that `sha`
   moves, so cockpit updates stay release-controlled.
 - **Order.** Push the `seo-cockpit` branch before the `main` commit that pins
   its `sha`, so no published marketplace points at a commit GitHub lacks.

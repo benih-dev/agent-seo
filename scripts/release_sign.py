@@ -97,7 +97,7 @@ def _sha256(path: Path) -> str:
 
 
 def _read_plugin_version() -> str:
-    manifest = REPO_ROOT / ".claude-plugin" / "plugin.json"
+    manifest = REPO_ROOT / "agent-seo.json"
     try:
         with manifest.open() as fh:
             return json.load(fh).get("version", "unknown")
@@ -152,7 +152,7 @@ def compare(old: dict, new: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Generate or compare claude-seo release SHA-256 manifests."
+        description="Generate or compare agent-seo release SHA-256 manifests."
     )
     parser.add_argument(
         "--compare",

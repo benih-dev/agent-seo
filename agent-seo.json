@@ -1,14 +1,20 @@
 {
-  "name": "claude-seo",
+  "name": "agent-seo",
   "version": "2.7.1",
-  "description": "Comprehensive SEO analysis plugin for Claude Code. 29 sub-skills (22 core + 1 orchestrator + 1 framework + 5 extension mirrors) and 20 sub-agents cover technical SEO, content quality, schema, sitemaps, Core Web Vitals, local SEO, backlinks, AI/GEO, ecommerce, hreflang, SXO, clustering, drift monitoring, and Google APIs. Includes optional extensions, SPA-aware rendering, portability, and hardened SSRF/DNS-rebinding safe fetchers.",
+  "description": "Harness-agnostic SEO analysis skill suite for coding agents (Codex, Devin, Claude Code, Cursor, Gemini CLI and any Agent Skills compatible harness). 29 skills and 20 specialist agent briefs cover technical SEO, content quality, schema, sitemaps, Core Web Vitals, local SEO, backlinks, AI/GEO, ecommerce, hreflang, SXO, clustering, drift monitoring, and Google APIs.",
   "author": {
-    "name": "AgriciDaniel",
-    "url": "https://github.com/AgriciDaniel"
+    "name": "benih-dev",
+    "url": "https://github.com/benih-dev"
+  },
+  "upstream": {
+    "name": "claude-seo",
+    "author": "AgriciDaniel",
+    "url": "https://github.com/AgriciDaniel/claude-seo",
+    "version": "2.7.1"
   },
   "license": "MIT",
-  "homepage": "https://claude-seo.md",
-  "repository": "https://github.com/AgriciDaniel/claude-seo",
+  "repository": "https://github.com/benih-dev/agent-seo",
+  "skills_standard": "https://agentskills.io/specification",
   "keywords": [
     "seo",
     "technical-seo",

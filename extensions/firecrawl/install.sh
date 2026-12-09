@@ -1,33 +1,48 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Firecrawl Extension Installer for Claude SEO
+# Firecrawl Extension Installer for Agent SEO
 # Wraps everything in main() to prevent partial execution on network failure
 
 main() {
-    SKILL_DIR="${HOME}/.claude/skills/seo-firecrawl"
-    AGENT_DIR="${HOME}/.claude/agents"
-    SEO_SKILL_DIR="${HOME}/.claude/skills/seo"
-    # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
-    # NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
-    # there, so entries written to settings.json silently never load.
-    MCP_CONFIG_FILE="${HOME}/.claude.json"
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    # Harness locations (skills root, MCP config) come from one shared module.
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
+    SKILL_DIR="${SKILLS_ROOT}/seo-firecrawl"
+    AGENT_DIR="${SKILLS_ROOT}/seo/agents"
+    SEO_SKILL_DIR="${SKILLS_ROOT}/seo"
+    # MCP servers go to the harness config (claude: ~/.claude.json, cursor:
+    # ~/.cursor/mcp.json, gemini: ~/.gemini/settings.json, others: the portable
+    # ~/.config/agent-seo/mcp.json, mirrored into ~/.codex/config.toml for codex).
+    MCP_CONFIG_FILE="$(python3 "${HARNESS_PY}" --plain mcp-path --harness "${HARNESS}")" || exit 1
 
     echo "════════════════════════════════════════"
     echo "║   Firecrawl Extension - Installer    ║"
-    echo "║   For Claude SEO                     ║"
+    echo "║   For Agent SEO                     ║"
     echo "════════════════════════════════════════"
     echo ""
 
     # Check prerequisites
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        echo "x Claude SEO is not installed."
+        echo "x Agent SEO is not installed."
         echo "  Install it first:"
-        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
-        echo "    bash claude-seo/install.sh"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/benih-dev/agent-seo.git"
+        echo "    bash agent-seo/install.sh"
         exit 1
     fi
-    echo "v Claude SEO detected"
+    echo "v Agent SEO detected"
 
     if ! command -v node >/dev/null 2>&1; then
         echo "x Node.js is required but not installed."
@@ -73,7 +88,7 @@ main() {
         SOURCE_DIR="${SCRIPT_DIR}/extensions/firecrawl"
     else
         echo "x Cannot find extension source files."
-        echo "  Run this script from the claude-seo repo: ./extensions/firecrawl/install.sh"
+        echo "  Run this script from the agent-seo repo: ./extensions/firecrawl/install.sh"
         exit 1
     fi
 
@@ -88,10 +103,10 @@ main() {
 
     # Credentials travel in the environment (never argv, never interpolated into the source string)
     # and the settings file is written atomically with 0600 permissions.
-    CLAUDE_SEO_SECRET="${FIRECRAWL_API_KEY}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
+    AGENT_SEO_SECRET="${FIRECRAWL_API_KEY}" python3 - "${MCP_CONFIG_FILE}" <<'PY'
 import json, os, sys, tempfile
 
-settings_path, api_key = sys.argv[1], os.environ["CLAUDE_SEO_SECRET"]
+settings_path, api_key = sys.argv[1], os.environ["AGENT_SEO_SECRET"]
 
 if os.path.exists(settings_path):
     try:

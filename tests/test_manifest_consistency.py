@@ -168,14 +168,14 @@ def test_install_scripts_default_tag_matches_plugin_version():
 
     sh_text = (REPO_ROOT / "install.sh").read_text(encoding="utf-8")
     sh_match = re.search(
-        r'REPO_TAG="\$\{CLAUDE_SEO_TAG:-([^}]+)\}"', sh_text
+        r'REPO_TAG="\$\{AGENT_SEO_TAG:-([^}]+)\}"', sh_text
     )
     assert sh_match, "install.sh has no recognizable REPO_TAG default"
     sh_tag = sh_match.group(1)
     assert sh_tag == expected_tag, (
         f"install.sh default tag is {sh_tag} but plugin.json is at "
         f"version {plugin['version']} (expected {expected_tag}). "
-        f"Bump install.sh's CLAUDE_SEO_TAG default on every release."
+        f"Bump install.sh's AGENT_SEO_TAG default on every release."
     )
 
     ps_text = (REPO_ROOT / "install.ps1").read_text(encoding="utf-8")
@@ -471,7 +471,7 @@ def test_claude_md_script_inventory_lists_every_tracked_script():
 def test_no_nested_plugin_manifest_inside_the_plugin_root():
     """Claude Desktop skips a plugin whose folder holds another plugin.json (#344).
 
-    The claude-seo marketplace entry uses ``source: "./"``, so the whole
+    The agent-seo marketplace entry uses ``source: "./"``, so the whole
     repository is the plugin folder. Only the root manifest may exist.
     """
     root_manifest = (REPO_ROOT / ".claude-plugin" / "plugin.json").resolve()
@@ -489,14 +489,14 @@ def test_seo_cockpit_installs_from_a_pinned_branch():
     """seo-cockpit is served from the seo-cockpit branch, pinned to a commit."""
     mp = json.loads(MARKETPLACE_JSON.read_text(encoding="utf-8"))
     entries = {e["name"]: e for e in mp["plugins"]}
-    assert mp["plugins"][0]["name"] == "claude-seo"
+    assert mp["plugins"][0]["name"] == "agent-seo"
     assert mp["plugins"][0]["source"] == "./"
     source = entries["seo-cockpit"]["source"]
     assert isinstance(source, dict), "seo-cockpit must not be a relative path inside the plugin root"
     assert source["source"] == "git-subdir"
     # The full HTTPS URL: Claude Code clones the owner/repo shorthand over SSH,
     # which fails for anyone without a GitHub SSH key (issue #529).
-    assert source["url"] == "https://github.com/AgriciDaniel/claude-seo.git"
+    assert source["url"] == "https://github.com/benih-dev/agent-seo.git"
     assert source["path"] == "plugins/seo-cockpit"
     assert source["ref"] == "seo-cockpit"
     assert re.fullmatch(r"[0-9a-f]{40}", source["sha"]), source.get("sha")

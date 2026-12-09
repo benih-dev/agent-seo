@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Claude SEO: Bing Webmaster + IndexNow extension installer.
+# Agent SEO: Bing Webmaster + IndexNow extension installer.
 #
 # Stores the Bing Webmaster Tools API key + IndexNow host key in
-# ~/.config/claude-seo/bing-webmaster.json (0600, atomic) for the seo-bing
+# ~/.config/agent-seo/bing-webmaster.json (0600, atomic) for the seo-bing
 # skill, which wraps scripts/bing_webmaster.py and scripts/indexnow_submit.py.
 # Credentials are kept out of ~/.claude/settings.json.
 #
 # Plugin installs already ship the skill (skills/seo-bing), so only the keys
-# are stored. Manual installs (~/.claude/skills/seo) also get the skill copied
+# are stored. Manual installs (~/.agents/skills/seo) also get the skill copied
 # with its launcher path rewritten, because they have no ${CLAUDE_PLUGIN_ROOT}.
 #
 # Microsoft Copilot citations are fed by the Bing index, making this the
@@ -15,48 +15,63 @@
 set -euo pipefail
 
 main() {
-    SKILL_DIR="${HOME}/.claude/skills"
-    CONFIG_DIR="${CLAUDE_SEO_PROFILE_DIR:-${HOME}/.config/claude-seo}"
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    # Harness locations (skills root, MCP config) come from one shared module.
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
+    SKILL_DIR="${SKILLS_ROOT}"
+    CONFIG_DIR="${AGENT_SEO_PROFILE_DIR:-${HOME}/.config/agent-seo}"
     CONFIG_JSON="${CONFIG_DIR}/bing-webmaster.json"
 
     echo "════════════════════════════════════════"
-    echo "║ Claude SEO: Bing Webmaster + IndexNow ║"
+    echo "║ Agent SEO: Bing Webmaster + IndexNow ║"
     echo "════════════════════════════════════════"
 
     command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
 
     SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 
-    # Support both manual (~/.claude/skills/seo) and marketplace
+    # Support both manual (~/.agents/skills/seo) and marketplace
     # (plugin install -> ${CLAUDE_PLUGIN_ROOT}, or ~/.claude/plugins/cache/.../skills/seo)
-    # installations. A plugin install never populates ~/.claude/skills/seo, so that
+    # installations. A plugin install never populates ~/.agents/skills/seo, so that
     # check alone would always abort; check the plugin locations too before failing.
     INSTALL_MODE=""
     PLUGIN_ROOT=""
     if [ -d "${SKILL_DIR}/seo" ]; then
         INSTALL_MODE="manual"
-    elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "${CLAUDE_PLUGIN_ROOT}/skills/seo" ]; then
+    elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "$HOME/.agents/skills/seo" ]; then
         INSTALL_MODE="plugin"; PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"
     else
         _OWN_ROOT="$(cd "${SOURCE_DIR}/../.." >/dev/null 2>&1 && pwd || true)"
         if [ -n "${_OWN_ROOT}" ] && [ -d "${_OWN_ROOT}/skills/seo" ] && [ -f "${_OWN_ROOT}/.claude-plugin/plugin.json" ]; then
             INSTALL_MODE="plugin"; PLUGIN_ROOT="${_OWN_ROOT}"
         else
-            _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/"*/claude-seo/*/skills/seo 2>/dev/null | tail -n1 || true)
+            _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/"*/agent-seo/*/skills/seo 2>/dev/null | tail -n1 || true)
             if [ -n "${_GLOB_MATCH}" ] && [ -d "${_GLOB_MATCH}" ]; then
                 INSTALL_MODE="plugin"; PLUGIN_ROOT="$(cd "${_GLOB_MATCH}/../.." >/dev/null 2>&1 && pwd)"
             fi
         fi
     fi
     if [ -z "${INSTALL_MODE}" ]; then
-        echo "✗ claude-seo base not installed (no plugin install and no ~/.claude/skills/seo)."
+        echo "✗ agent-seo base not installed (no plugin install and no ~/.agents/skills/seo)."
         exit 1
     fi
     if [ "${INSTALL_MODE}" = "plugin" ]; then
-        echo "✓ claude-seo plugin detected: storing keys only."
+        echo "✓ agent-seo plugin detected: storing keys only."
         if [ ! -f "${PLUGIN_ROOT}/skills/seo-bing/SKILL.md" ]; then
             echo "! This plugin version does not ship the seo-bing skill yet."
-            echo "  Update the claude-seo plugin, then /seo bing will load."
+            echo "  Update the agent-seo plugin, then /seo bing will load."
         fi
     fi
 
@@ -75,23 +90,23 @@ main() {
         # manual-install path. In a basic regular expression "$" is literal
         # unless it ends the expression, so the token needs no escaping.
         mkdir -p "${SKILL_DIR}/seo-bing"
-        sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+        sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
             "${SOURCE_DIR}/skills/seo-bing/SKILL.md" > "${SKILL_DIR}/seo-bing/SKILL.md"
         echo "✓ Installed skill: ${SKILL_DIR}/seo-bing/SKILL.md"
     fi
 
-    # Credentials go to ~/.config/claude-seo/bing-webmaster.json (0600, atomic)
+    # Credentials go to ~/.config/agent-seo/bing-webmaster.json (0600, atomic)
     # rather than ~/.claude/settings.json. Env vars BING_WEBMASTER_API_KEY,
     # INDEXNOW_KEY, and INDEXNOW_KEY_LOCATION still take precedence when set.
     mkdir -p "$(dirname "${CONFIG_JSON}")"
 
-    CLAUDE_SEO_SECRET="${BING_KEY}" CLAUDE_SEO_INDEXNOW_KEY="${INDEXNOW_KEY}" python3 - "${CONFIG_JSON}" "${INDEXNOW_LOC}" <<'PY'
+    AGENT_SEO_SECRET="${BING_KEY}" AGENT_SEO_INDEXNOW_KEY="${INDEXNOW_KEY}" python3 - "${CONFIG_JSON}" "${INDEXNOW_LOC}" <<'PY'
 import json, os, sys, tempfile
 
 path = sys.argv[1]
 idx_loc = sys.argv[2] if len(sys.argv) > 2 else ""
-bing = os.environ.get("CLAUDE_SEO_SECRET", "")
-idx_key = os.environ.get("CLAUDE_SEO_INDEXNOW_KEY", "")
+bing = os.environ.get("AGENT_SEO_SECRET", "")
+idx_key = os.environ.get("AGENT_SEO_INDEXNOW_KEY", "")
 data = {}
 if os.path.exists(path):
     try:

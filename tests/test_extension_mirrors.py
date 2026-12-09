@@ -41,13 +41,13 @@ IDENTICAL_SKILL_MIRRORS = [
 
 # The plugin-install detection every mirrored extension installer shares.
 PLUGIN_AWARE_INSTALLERS = ["bing-webmaster", "shopify", "posthog"]
-LAUNCHER_TOKEN = '"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"'
-MANUAL_LAUNCHER = '"$HOME/.claude/skills/seo/scripts/claude-seo"'
+LAUNCHER_TOKEN = '"$HOME/.agents/skills/seo/scripts/agent-seo"'
+MANUAL_LAUNCHER = '"$HOME/.agents/skills/seo/scripts/agent-seo"'
 
 # The image-gen skill differs on purpose: the core copy has no scripts and
 # points at the installed Banana MCP, while the extension copy ships
 # presets.py, cost_tracker.py and generate.py and resolves them through
-# ${CLAUDE_SKILL_DIR}. These files may differ; every other reference must not.
+# $HOME/.agents/skills/seo-image-gen. These files may differ; every other reference must not.
 IMAGE_GEN_CORE_REFS = ROOT / "skills/seo-image-gen/references"
 IMAGE_GEN_EXT_REFS = ROOT / "extensions/banana/references"
 IMAGE_GEN_ALLOWED_DIFFERENCES = {
@@ -96,7 +96,7 @@ def test_skill_mirror_folders_are_identical(core, ext):
 
 
 def test_bing_installers_work_for_plugin_installs():
-    """#458: the installers must not require ~/.claude/skills/seo, and must not
+    """#458: the installers must not require ~/.agents/skills/seo, and must not
     copy the skill unrewritten (a copied personal skill has no plugin root)."""
     sh = (ROOT / "extensions/bing-webmaster/install.sh").read_text(encoding="utf-8")
     ps = (ROOT / "extensions/bing-webmaster/install.ps1").read_text(encoding="utf-8")
@@ -104,7 +104,7 @@ def test_bing_installers_work_for_plugin_installs():
         assert "plugins/cache/" in text
         assert "CLAUDE_PLUGIN_ROOT" in text
         assert "storing keys only" in text
-        assert '"$HOME/.claude/skills/seo/scripts/claude-seo"' in text
+        assert '"$HOME/.agents/skills/seo/scripts/agent-seo"' in text
     assert 'cp "${SOURCE_DIR}/skills/seo-bing/SKILL.md"' not in sh
     assert "Copy-Item (Join-Path $SourceDir \"skills/seo-bing/SKILL.md\")" not in ps
     assert 'if [ "${INSTALL_MODE}" = "manual" ]; then' in sh
@@ -113,7 +113,7 @@ def test_bing_installers_work_for_plugin_installs():
 
 @pytest.mark.parametrize("name", PLUGIN_AWARE_INSTALLERS)
 def test_mirrored_extension_installers_detect_plugin_installs(name):
-    """A plugin install never has ~/.claude/skills/seo; the installer must look
+    """A plugin install never has ~/.agents/skills/seo; the installer must look
     for the plugin too, and copy files only on a manual install."""
     sh = (ROOT / "extensions" / name / "install.sh").read_text(encoding="utf-8")
     ps = (ROOT / "extensions" / name / "install.ps1").read_text(encoding="utf-8")
@@ -121,7 +121,7 @@ def test_mirrored_extension_installers_detect_plugin_installs(name):
         assert "plugins/cache/" in text
         assert "CLAUDE_PLUGIN_ROOT" in text
         assert ".claude-plugin/plugin.json" in text
-        assert "no plugin install and no ~/.claude/skills/seo" in text
+        assert "no plugin install and no ~/.agents/skills/seo" in text
     assert 'if [ "${INSTALL_MODE}" = "manual" ]; then' in sh
     assert 'if ($InstallMode -eq "manual") {' in ps
 
@@ -191,7 +191,7 @@ _NEEDS_BASH = pytest.mark.skipif(
 def test_plugin_install_copies_nothing(tmp_path, name):
     proc, home, work = _run_installer(tmp_path, name, manual=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "claude-seo plugin detected" in proc.stdout
+    assert "agent-seo plugin detected" in proc.stdout
     assert "does not ship" not in proc.stdout
     assert not (home / ".claude").exists()
     assert not (work / ".shopify-env").exists()
@@ -239,7 +239,7 @@ def test_posthog_manual_install_copies_skill_and_agent(tmp_path):
 
 @_NEEDS_BASH
 @pytest.mark.parametrize("name", ["shopify", "posthog"])
-def test_installer_refuses_when_claude_seo_is_absent(tmp_path, name):
+def test_installer_refuses_when_agent_seo_is_absent(tmp_path, name):
     """Copied out of the repository, with no manual and no plugin install."""
     ext = tmp_path / "loose" / name
     shutil.copytree(ROOT / "extensions" / name, ext)
@@ -251,7 +251,7 @@ def test_installer_refuses_when_claude_seo_is_absent(tmp_path, name):
         env={"HOME": str(home), "PATH": os.environ.get("PATH", "")}, timeout=60,
     )
     assert proc.returncode == 1
-    assert "claude-seo base not installed" in proc.stdout
+    assert "agent-seo base not installed" in proc.stdout
     assert not (home / ".claude").exists()
 
 

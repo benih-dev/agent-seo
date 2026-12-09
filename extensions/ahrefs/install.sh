@@ -1,21 +1,36 @@
 #!/usr/bin/env bash
-# Claude SEO: Ahrefs extension installer.
+# Agent SEO: Ahrefs extension installer.
 #
 # Wires the official @ahrefs/mcp server into ~/.claude.json and
-# copies the seo-ahrefs mirror skill into ~/.claude/skills/.
+# copies the seo-ahrefs mirror skill into ~/.agents/skills/.
 #
 # Prereq: an Ahrefs API token. Get one at https://ahrefs.com/api.
 set -euo pipefail
 
 main() {
-    SKILL_DIR="${HOME}/.claude/skills"
-    # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
-    # NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
-    # there, so entries written to settings.json silently never load.
-    MCP_CONFIG_JSON="${HOME}/.claude.json"
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    # Harness locations (skills root, MCP config) come from one shared module.
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
+    SKILL_DIR="${SKILLS_ROOT}"
+    # MCP servers go to the harness config (claude: ~/.claude.json, cursor:
+    # ~/.cursor/mcp.json, gemini: ~/.gemini/settings.json, others: the portable
+    # ~/.config/agent-seo/mcp.json, mirrored into ~/.codex/config.toml for codex).
+    MCP_CONFIG_JSON="$(python3 "${HARNESS_PY}" --plain mcp-path --harness "${HARNESS}")" || exit 1
 
     echo "════════════════════════════════════════"
-    echo "║   Claude SEO: Ahrefs extension       ║"
+    echo "║   Agent SEO: Ahrefs extension       ║"
     echo "════════════════════════════════════════"
 
     command -v python3 >/dev/null 2>&1 || {
@@ -35,10 +50,10 @@ main() {
     }
 
     if [ ! -d "${SKILL_DIR}/seo" ]; then
-        echo "✗ claude-seo base plugin not installed."
+        echo "✗ agent-seo base plugin not installed."
         echo "  Install it first:"
-        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
-        echo "    bash claude-seo/install.sh"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/benih-dev/agent-seo.git"
+        echo "    bash agent-seo/install.sh"
         exit 1
     fi
 
@@ -56,13 +71,13 @@ main() {
     npx --yes --package=@ahrefs/mcp@0.0.11 mcp --help >/dev/null 2>&1 || true
 
     mkdir -p "${SKILL_DIR}/seo-ahrefs"
-    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+    sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
         "${SOURCE_DIR}/skills/seo-ahrefs/SKILL.md" > "${SKILL_DIR}/seo-ahrefs/SKILL.md"
     echo "✓ Installed skill: ${SKILL_DIR}/seo-ahrefs/SKILL.md"
 
     # Merge MCP config into ~/.claude.json atomically.
     mkdir -p "$(dirname "${MCP_CONFIG_JSON}")"
-    CLAUDE_SEO_SECRET="${AHREFS_TOKEN}" python3 - "${MCP_CONFIG_JSON}" <<'PY'
+    AGENT_SEO_SECRET="${AHREFS_TOKEN}" python3 - "${MCP_CONFIG_JSON}" <<'PY'
 import json
 import os
 import sys
@@ -70,7 +85,7 @@ import tempfile
 
 # The token arrives in the environment, not argv: argv is visible to other
 # local users through ps, the environment is not.
-path, token = sys.argv[1], os.environ["CLAUDE_SEO_SECRET"]
+path, token = sys.argv[1], os.environ["AGENT_SEO_SECRET"]
 data = {}
 if os.path.exists(path):
     try:

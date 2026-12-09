@@ -15,7 +15,7 @@ The installer:
 
 1. Verifies Python 3 + Node.js 22+.
 2. Pre-warms `unlighthouse@0.13.5` via `npx --yes`.
-3. Copies the `seo-unlighthouse` skill into `~/.claude/skills/`.
+3. Copies the `seo-unlighthouse` skill into `~/.agents/skills/`.
 
 No API keys, no settings.json mutation.
 

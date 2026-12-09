@@ -13,7 +13,7 @@ def test_bash_installer_copies_google_update_data_beside_scripts() -> None:
     installer = _text("install.sh")
     assert 'mkdir -p "${SKILL_DIR}/data"' in installer
     assert (
-        'cp -r "${TEMP_DIR}/claude-seo/data/"* "${SKILL_DIR}/data/"'
+        'cp -r "${TEMP_DIR}/agent-seo/data/"* "${SKILL_DIR}/data/"'
         in installer
     )
 
@@ -50,5 +50,5 @@ def test_cross_skill_paths_resolve_outside_the_repo_checkout():
             if bare.search(line):
                 offenders.append(f"{path.relative_to(ROOT)}:{line_no}")
     assert not offenders, "prefix with ${CLAUDE_PLUGIN_ROOT}/: " + ", ".join(offenders)
-    assert "${CLAUDE_PLUGIN_ROOT}/skills/#" in (ROOT / "install.sh").read_text(encoding="utf-8")
-    assert "'${CLAUDE_PLUGIN_ROOT}/skills/'" in (ROOT / "install.ps1").read_text(encoding="utf-8")
+    assert "$HOME/.agents/skills/#" in (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert "'$HOME/.agents/skills/'" in (ROOT / "install.ps1").read_text(encoding="utf-8")

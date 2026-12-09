@@ -1,4 +1,4 @@
-scripts/claude-seo text eol=lf
+scripts/agent-seo text eol=lf
 *.sh text eol=lf
 *.png binary
 *.jpg binary

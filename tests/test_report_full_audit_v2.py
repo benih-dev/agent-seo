@@ -709,7 +709,7 @@ def test_workbench_red_team_csp_safe_href_storage_and_print_overrides(tmp_path: 
     assert 'href="https://linkedin.com/company/acme-saas"' in html
 
     # Namespaced localStorage key + triple backtick escaping in JS
-    assert 'data-storage-key="claude-seo:acme-saas-example:2026-05-14:' in html
+    assert 'data-storage-key="agent-seo:acme-saas-example:2026-05-14:' in html
     assert "replace(/```/g," in script_body
 
     # @media print overrides dark mode and restores .action-item.wb-hidden rows

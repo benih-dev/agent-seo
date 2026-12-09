@@ -1,25 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# DataForSEO Extension Installer for Claude SEO
+# DataForSEO Extension Installer for Agent SEO
 # Wraps everything in main() to prevent partial execution on network failure
 
 main() {
-    SKILL_DIR="${HOME}/.claude/skills/seo-dataforseo"
-    AGENT_DIR="${HOME}/.claude/agents"
-    SEO_SKILL_DIR="${HOME}/.claude/skills/seo"
-    # MCP servers live in ~/.claude.json (the file `claude mcp add` writes).
-    # NOT ~/.claude/settings.json - `mcpServers` is not a key Claude Code reads
-    # there, so entries written to settings.json silently never load.
-    MCP_CONFIG_FILE="${HOME}/.claude.json"
+    HARNESS="${AGENT_SEO_HARNESS:-agents}"
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --harness) HARNESS="${2:?--harness needs a value}"; shift 2 ;;
+            --harness=*) HARNESS="${1#*=}"; shift ;;
+            *) echo "✗ Unknown option: $1 (use --harness NAME)" >&2; exit 2 ;;
+        esac
+    done
+    # Harness locations (skills root, MCP config) come from one shared module.
+    EXT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+    HARNESS_PY="${EXT_DIR}/../../scripts/agent_harness.py"
+    [ -f "${HARNESS_PY}" ] || HARNESS_PY="${AGENT_SEO_SKILLS_DIR:-${HOME}/.agents/skills}/seo/scripts/agent_harness.py"
+    command -v python3 >/dev/null 2>&1 || { echo "✗ Python 3 required."; exit 1; }
+    SKILLS_ROOT="$(python3 "${HARNESS_PY}" --plain skills-root --harness "${HARNESS}")" || exit 1
+    SKILLS_ROOT_ESC=$(printf '%s' "${SKILLS_ROOT}/" | sed 's/[#&\\]/\\&/g')
+    SKILL_DIR="${SKILLS_ROOT}/seo-dataforseo"
+    AGENT_DIR="${SKILLS_ROOT}/seo/agents"
+    SEO_SKILL_DIR="${SKILLS_ROOT}/seo"
+    # MCP servers go to the harness config (claude: ~/.claude.json, cursor:
+    # ~/.cursor/mcp.json, gemini: ~/.gemini/settings.json, others: the portable
+    # ~/.config/agent-seo/mcp.json, mirrored into ~/.codex/config.toml for codex).
+    MCP_CONFIG_FILE="$(python3 "${HARNESS_PY}" --plain mcp-path --harness "${HARNESS}")" || exit 1
 
     echo "════════════════════════════════════════"
     echo "║   DataForSEO Extension - Installer   ║"
-    echo "║   For Claude SEO                     ║"
+    echo "║   For Agent SEO                     ║"
     echo "════════════════════════════════════════"
     echo ""
 
-    # Support both manual (~/.claude/skills/seo) and marketplace
+    # Support both manual (~/.agents/skills/seo) and marketplace
     # (plugin install -> ~/.claude/plugins/cache/.../skills/seo) installations.
     # Resolve early using BASH_SOURCE so it works even when run from the plugin cache.
     _EARLY_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,19 +43,19 @@ main() {
         SEO_SKILL_DIR="${_PLUGIN_SEO_DIR}"
     fi
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/*/claude-seo/"*/skills/seo 2>/dev/null | tail -n1 || true)
+        _GLOB_MATCH=$(ls -d "${HOME}/.claude/plugins/cache/*/agent-seo/"*/skills/seo 2>/dev/null | tail -n1 || true)
         [ -n "${_GLOB_MATCH}" ] && [ -d "${_GLOB_MATCH}" ] && SEO_SKILL_DIR="${_GLOB_MATCH}"
     fi
 
     # Check prerequisites
     if [ ! -d "${SEO_SKILL_DIR}" ]; then
-        echo "✗ Claude SEO is not installed."
+        echo "✗ Agent SEO is not installed."
         echo "  Install it first:"
-        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/AgriciDaniel/claude-seo.git"
-        echo "    bash claude-seo/install.sh"
+        echo "    git clone --depth 1 --branch v2.7.1 https://github.com/benih-dev/agent-seo.git"
+        echo "    bash agent-seo/install.sh"
         exit 1
     fi
-    echo "✓ Claude SEO detected"
+    echo "✓ Agent SEO detected"
 
     if ! command -v node >/dev/null 2>&1; then
         echo "✗ Node.js is required but not installed."
@@ -91,7 +106,7 @@ main() {
         SOURCE_DIR="${SCRIPT_DIR}/extensions/dataforseo"
     else
         echo "✗ Cannot find extension source files."
-        echo "  Run this script from the claude-seo repo: ./extensions/dataforseo/install.sh"
+        echo "  Run this script from the agent-seo repo: ./extensions/dataforseo/install.sh"
         exit 1
     fi
 
@@ -99,13 +114,13 @@ main() {
     echo ""
     echo "→ Installing DataForSEO skill..."
     mkdir -p "${SKILL_DIR}"
-    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+    sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
         "${SOURCE_DIR}/skills/seo-dataforseo/SKILL.md" > "${SKILL_DIR}/SKILL.md"
 
     # Install agent
     echo "→ Installing DataForSEO agent..."
     mkdir -p "${AGENT_DIR}"
-    sed -e 's#"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo"#"$HOME/.claude/skills/seo/scripts/claude-seo"#g' \
+    sed -e "s#\$HOME/.agents/skills/#${SKILLS_ROOT_ESC}#g" \
         "${SOURCE_DIR}/agents/seo-dataforseo.md" > "${AGENT_DIR}/seo-dataforseo.md"
 
     # Install field config
@@ -118,12 +133,12 @@ main() {
 
     # Credentials travel in the environment (never argv, never interpolated into the source string)
     # and the settings file is written atomically with 0600 permissions.
-    CLAUDE_SEO_USERNAME="${DFSE_USERNAME}" CLAUDE_SEO_SECRET="${DFSE_PASSWORD}" python3 - "${MCP_CONFIG_FILE}" "${FIELD_CONFIG_PATH}" <<'PY'
+    AGENT_SEO_USERNAME="${DFSE_USERNAME}" AGENT_SEO_SECRET="${DFSE_PASSWORD}" python3 - "${MCP_CONFIG_FILE}" "${FIELD_CONFIG_PATH}" <<'PY'
 import json, os, sys, tempfile
 
 settings_path, field_config = sys.argv[1:3]
-username = os.environ["CLAUDE_SEO_USERNAME"]
-password = os.environ["CLAUDE_SEO_SECRET"]
+username = os.environ["AGENT_SEO_USERNAME"]
+password = os.environ["AGENT_SEO_SECRET"]
 
 if os.path.exists(settings_path):
     try:

@@ -31,19 +31,19 @@ add to `~/.claude.json`:
 
 Scripted setup helper:
 ```bash
-printf '%s\n' "$GOOGLE_AI_API_KEY" | "${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana setup_mcp.py --key-stdin
+printf '%s\n' "$GOOGLE_AI_API_KEY" | "$HOME/.agents/skills/seo/scripts/agent-seo" run --extension banana setup_mcp.py --key-stdin
 ```
 
 ## Verifying Installation
 
 Run the validation script:
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run --extension banana validate_setup.py
+"$HOME/.agents/skills/seo/scripts/agent-seo" run --extension banana validate_setup.py
 ```
 
 Or check manually:
-1. `ls ~/.claude/skills/seo-image-gen/SKILL.md`:skill file exists
-2. `ls ~/.claude/agents/seo-image-gen.md`:agent file exists
+1. `ls ~/.agents/skills/seo-image-gen/SKILL.md`:skill file exists
+2. `ls ~/.agents/skills/seo/agents/seo-image-gen.md`:agent file exists
 3. `grep nanobanana ~/.claude.json`:MCP configured
 
 ## Common Issues

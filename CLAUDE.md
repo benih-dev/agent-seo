@@ -1,8 +1,8 @@
-# Claude SEO: Universal SEO Analysis Skill
+# Agent SEO: Universal SEO Analysis Skill
 
 ## Project Overview
 
-This repository contains **Claude SEO**, a Tier 4 Claude Code skill for comprehensive
+This repository contains **Agent SEO**, a Tier 4 Claude Code skill for comprehensive
 SEO analysis across all industries. It follows the Agent Skills open standard and the
 3-layer architecture (directive, orchestration, execution). 29 sub-skills (22 core +
 1 orchestrator + 1 framework integration + 5 extension mirrors), 20 sub-agents (16 core +
@@ -17,7 +17,7 @@ available as optional analytics extensions (GA4 alternative or complement).
 ## Architecture
 
 ```
-claude-seo/
+agent-seo/
   CLAUDE.md                          # Project instructions (this file)
   CONTRIBUTORS.md                    # Community credits (Pro Hub Challenge)
   AGENTS.md                          # Multi-platform agent instructions (Cursor, Antigravity)
@@ -97,7 +97,7 @@ claude-seo/
   scripts/                         # 70 Python execution scripts
     google_auth.py               # Credential management (OAuth, SA, API key, 4-tier detection)
     google_properties.py         # Picks the GSC/GA4 property for the audited domain, fails closed on a mismatch
-    profile_paths.py             # Credential directory (CLAUDE_SEO_PROFILE_DIR, default ~/.config/claude-seo)
+    profile_paths.py             # Credential directory (AGENT_SEO_PROFILE_DIR, default ~/.config/agent-seo)
     backlinks_auth.py            # Backlink API credential management (Moz, Bing)
     moz_api.py                   # Moz Link Explorer API (DA/PA, spam, domains, anchors)
     bing_webmaster.py            # Bing Webmaster Tools API (registered-site links/comparison)
@@ -164,7 +164,7 @@ claude-seo/
     sitemap_discovery.py         # Sitemap discovery (robots.txt, common paths)
     shopify_env.py               # .shopify-env reader and Crawler Access precheck
     shopify_crawl.py             # Signed sitemap-driven Shopify storefront crawl
-    runtime.py                   # Managed runtime behind the claude-seo launcher
+    runtime.py                   # Managed runtime behind the agent-seo launcher
   schema/                          # Schema.org JSON-LD templates
   extensions/                      # 11 optional add-ons (5 MCP, 6 non-MCP)
     dataforseo/                  # DataForSEO MCP install scripts
@@ -228,8 +228,8 @@ claude-seo/
 - Scripts must have docstrings, CLI interface, and JSON output
 - Follow kebab-case naming for all skill directories
 - Agents invoked via Agent tool, never via Bash
-- Bundled tools run through `"${CLAUDE_PLUGIN_ROOT}/scripts/claude-seo" run`; plugin state uses `CLAUDE_PLUGIN_DATA`
-- Manual Python dependencies install into `~/.claude/skills/seo/.venv/`
+- Bundled tools run through `"$HOME/.agents/skills/seo/scripts/agent-seo" run`; plugin state uses `CLAUDE_PLUGIN_DATA`
+- Manual Python dependencies install into `~/.agents/skills/seo/.venv/`
 - Test with `python3 -m pytest tests/` after changes (if applicable)
 
 ## Security Rules
@@ -238,7 +238,7 @@ claude-seo/
 - **URL validation**: All scripts that connect to user-supplied URLs must use `scripts/url_safety.py` (`validate_url_strict()` plus the pinned safe request helpers). This blocks private IPs, loopback, metadata endpoints, redirect rebinding, and DNS rebinding.
 - **OAuth tokens**: Never store `client_secret` in the token file. Read it from the client_secret.json file at runtime.
 - **No hardcoded paths**: Use `os.path.dirname(os.path.abspath(__file__))` for relative paths, never a user-specific absolute path
-- **Config location**: `~/.config/claude-seo/google-api.json` and `~/.config/claude-seo/backlinks-api.json`; `CLAUDE_SEO_PROFILE_DIR` moves them, with `oauth-token.json` and `matomo.json`, into a per-project directory (user-space, not in repo)
+- **Config location**: `~/.config/agent-seo/google-api.json` and `~/.config/agent-seo/backlinks-api.json`; `AGENT_SEO_PROFILE_DIR` moves them, with `oauth-token.json` and `matomo.json`, into a per-project directory (user-space, not in repo)
 
 ## Report Generation Rules
 
@@ -277,9 +277,9 @@ This project has one live repository:
 
 | Remote | URL | Visibility | Role |
 |---|---|---|---|
-| `origin` | `https://github.com/AgriciDaniel/claude-seo` | **Public** | Development and published distribution. Users discover, clone, and install from here. `main` only reflects released history. |
+| `origin` | `https://github.com/benih-dev/agent-seo` | **Public** | Development and published distribution. Users discover, clone, and install from here. `main` only reflects released history. |
 
-The former private mirror `AI-Marketing-Hub/claude-seo` (remote name `aimh`) is
+The former private mirror `AI-Marketing-Hub/agent-seo` (remote name `aimh`) is
 archived and read-only. Nothing is pushed or tagged there any more.
 `docs/WORKFLOW-public-private.md` is kept as a historical record of the old
 two-remote flow.
@@ -308,4 +308,4 @@ After cutting a new release (git tag + `gh release create`), run:
 /release-blog
 ```
 
-This generates a blog post on https://claude-seo.md/blog/, handles cover image generation, SEO metadata, FAQ schema, internal linking, sitemap/llms.txt updates, Vercel deployment, and Google indexing.
+This generates a blog post on https://agent-seo.md/blog/, handles cover image generation, SEO metadata, FAQ schema, internal linking, sitemap/llms.txt updates, Vercel deployment, and Google indexing.

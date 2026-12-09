@@ -1,4 +1,4 @@
-# Claude SEO - Python Dependencies
+# Agent SEO - Python Dependencies
 # Bounded version pinning with security-conscious minimums
 # Last updated: November 26, 2026 (direct idna dependency, Dependabot floor bumps)
 
